@@ -15,7 +15,7 @@ You are ALREADY running inside your own dedicated git worktree (created for you)
 4. Review: spawn a FRESH subagent with the Agent tool: `subagent_type: "Explore"`, `model: "sonnet"`, `run_in_background: false` (Explore is read-only: no Edit/Write). Do NOT fork. Its prompt must contain: the reviewer instructions below verbatim, the TODO item ID + exact text, your worktree absolute path, the full `git diff` (against the base: `git diff origin/main` or `git diff origin/<stack-base>`; include untracked new files via `git add -N .` first), and your test/clippy/fmt results. It returns PASS or FIXES REQUIRED.
 5. If FIXES REQUIRED: apply them, re-run step 3, and spawn ANOTHER fresh reviewer (not the same one) with the new diff. Repeat until PASS. If you strongly disagree with a fix, explain it to the next reviewer; it must still end in PASS. Max 4 rounds; if still not PASS, stop and report BLOCKED with the outstanding fixes (no PR).
 6. On PASS: `git status`, `git diff`, `git log --oneline -10`; stage only intended files (never target/, *.db, .claude/); commit with a Conventional Commit message ending with the line:
-   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+   `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`
    `git push -u origin fix/<ID>`.
    Open exactly ONE ready (not draft) PR with `gh pr create --base <main or stack-base> --head fix/<ID> --title "<type>: <short> (TODO <ID>)" --body-file <tmpfile outside repo>`. Body: link to the item `https://github.com/theoneand33/stremflix-rs/blob/main/TODO.md` + the exact item text, a summary of the change, test results, the reviewer verdict (rounds, PASS), and out-of-scope follow-ups. End the body with:
    `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
