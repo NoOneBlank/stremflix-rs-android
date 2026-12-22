@@ -5,8 +5,9 @@
 //! mpv's JSON IPC server stays on at [`ipc_socket_path`] so tools can query player state.
 
 use crate::addon::{Skip, SkipKind};
+use crate::lang;
 use anyhow::{Result, bail};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -178,6 +179,8 @@ pub struct Track {
     pub label: String,
     pub lang: Option<String>,
     pub selected: bool,
+    /// Only translates what the audio leaves foreign (signs, other languages).
+    pub forced: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -309,6 +312,48 @@ impl SubStyle {
     }
 }
 
+/// Hides the selected subtitles while the selected audio is in their language, unless picked by hand.
+/// Hiding (mpv `sub-visibility`) keeps the track selected, so another audio track brings them back.
+#[derive(Default)]
+struct SmartSubs {
+    on: bool,
+    /// Audio languages subtitles were picked by hand with: they stay shown with these.
+    shown_with: RefCell<Vec<String>>,
+    /// Picked by hand, audio language not recorded yet: no tracks are known while the file opens.
+    pick_pending: Cell<bool>,
+    hidden: Cell<bool>,
+}
+
+impl SmartSubs {
+    fn new(on: bool) -> Self {
+        Self { on, ..Default::default() }
+    }
+
+    /// The user picked subtitles: the next [`update`](Self::update) with an audio track keeps them shown with it.
+    fn picked(&self) {
+        self.pick_pending.set(true);
+    }
+
+    /// Whether to hide the subtitles now, if that changed.
+    fn update(&self, tracks: &[Track]) -> Option<bool> {
+        let audio = selected(tracks, "audio");
+        if audio.is_some() && self.pick_pending.take() {
+            self.shown_with.borrow_mut().extend(audio.and_then(|t| t.lang.clone()));
+        }
+        let hide = self.on
+            && audio.and_then(|t| t.lang.as_deref()).is_some_and(|audio| {
+                // Forced subtitles are needed whatever the audio is.
+                let sub = selected(tracks, "sub").filter(|t| !t.forced).and_then(|t| t.lang.as_deref());
+                sub.is_some_and(|sub| lang::same(audio, sub)) && !self.shown_with.borrow().iter().any(|l| lang::same(audio, l))
+            });
+        (self.hidden.replace(hide) != hide).then_some(hide)
+    }
+}
+
+fn selected<'a>(tracks: &'a [Track], kind: &str) -> Option<&'a Track> {
+    tracks.iter().find(|t| t.kind == kind && t.selected)
+}
+
 pub struct Player {
     mpv: *mut c_void,
     render: *mut c_void,
@@ -324,6 +369,7 @@ pub struct Player {
     loaded: bool,
     /// Subtitles off (last choice was "Off").
     subs_off: Cell<bool>,
+    smart: SmartSubs,
     alive: bool,
     /// Why yt-dlp failed, from mpv's `ytdl_hook` log; mpv itself then reports only "unrecognized file format".
     ytdl_error: Option<String>,
@@ -494,7 +540,7 @@ pub fn parse_tracks(json: &str) -> Vec<Track> {
                 (Some(x), None) | (None, Some(x)) => x.to_owned(),
                 (None, None) => format!("Track {id}"),
             };
-            Some(Track { id, kind, label, lang: lang.map(str::to_owned), selected: t["selected"].as_bool().unwrap_or(false) })
+            Some(Track { id, kind, label, lang: lang.map(str::to_owned), selected: t["selected"].as_bool().unwrap_or(false), forced: t["forced"].as_bool().unwrap_or(false) })
         })
         .collect()
 }
@@ -866,6 +912,8 @@ pub struct Launch<'a> {
     /// Preferred audio and subtitle languages (mpv `alang`, `slang`).
     pub langs: [&'a str; 2],
     pub subs_off: bool,
+    /// Hide subtitles while the audio is in their language.
+    pub smart_subs: bool,
     pub headers: &'a [(String, String)],
     pub demuxer: Option<&'a str>,
     pub hwdec: bool,
@@ -888,7 +936,7 @@ impl Player {
         if mpv.is_null() {
             bail!("failed to create mpv instance");
         }
-        let mut p = Self { mpv, render: std::ptr::null_mut(), wake: Box::into_raw(Box::new(wake)), gl_proc: Box::new(gl_proc), subs: o.subtitles.to_vec(), slang: slang.to_string(), subs_off: Cell::new(o.subs_off), source: source.to_string(), loaded: false, alive: true, ytdl_error: None, done: vec![], state: State::default() };
+        let mut p = Self { mpv, render: std::ptr::null_mut(), wake: Box::into_raw(Box::new(wake)), gl_proc: Box::new(gl_proc), subs: o.subtitles.to_vec(), slang: slang.to_string(), subs_off: Cell::new(o.subs_off), smart: SmartSubs::new(o.smart_subs), source: source.to_string(), loaded: false, alive: true, ytdl_error: None, done: vec![], state: State::default() };
         let socket = ipc_socket_path();
         let _ = std::fs::remove_file(&socket);
         let mut opts: Vec<(String, String)> = [
@@ -954,8 +1002,23 @@ impl Player {
     pub fn command(&self, args: &[&str]) -> Result<()> {
         if let ["set", "sid", v] = args {
             self.subs_off.set(*v == "no");
+            if *v != "no" {
+                self.smart.picked();
+            }
         }
         command_on(self.mpv, 0, args)
+    }
+
+    /// The selected subtitles are hidden because the audio is in their language.
+    pub fn subs_hidden(&self) -> bool {
+        self.smart.hidden.get()
+    }
+
+    fn apply_smart_subs(&self) -> Result<()> {
+        match self.smart.update(&self.state.tracks) {
+            Some(hide) => command_on(self.mpv, 0, &["set", "sub-visibility", if hide { "no" } else { "yes" }]),
+            None => Ok(()),
+        }
     }
 
     /// Seeks to `to` seconds, or by `to` if `relative`. mpv runs a seek only after the stream read in
@@ -988,6 +1051,7 @@ impl Player {
         command_on(self.mpv, Asked::Subtitle as u64, &["sub-add", url, "select", "", lang])?;
         self.subs.push((url.into(), lang.into()));
         self.subs_off.set(false);
+        self.smart.picked();
         Ok(())
     }
 
@@ -1038,6 +1102,11 @@ impl Player {
                 EVENT_PROPERTY_CHANGE => self.on_property(ev.reply_userdata as usize, unsafe { &*(ev.data as *const MpvEventProperty) }),
                 _ => {}
             }
+        }
+        if self.alive
+            && let Err(e) = self.apply_smart_subs()
+        {
+            crate::elog!("mpv sub-visibility: {e:#}");
         }
         self.alive
     }
@@ -1391,6 +1460,39 @@ mod tests {
         let h = |k: &str, v: &str| (k.to_string(), v.to_string());
         let o = ua_and_headers("def".into(), &[h("User-Agent", "addon")]);
         assert_eq!(o, [h("user-agent", "def"), h("user-agent", "addon")]);
+    }
+
+    #[test]
+    fn smart_subs_hide_while_the_audio_matches() {
+        // Selected audio and subtitle languages, and whether the subtitles are forced ones.
+        let t = |audio: &str, sub: &str, forced: bool| {
+            parse_tracks(&format!(r#"[{{"id":1,"type":"audio","lang":"{audio}","selected":true}},{{"id":2,"type":"audio","lang":"en"}},{{"id":1,"type":"sub","lang":"{sub}","selected":true,"forced":{forced}}}]"#))
+        };
+        let s = SmartSubs::new(true);
+        assert_eq!(s.update(&t("jpn", "en", false)), None, "only an unselected audio track matches");
+        assert_eq!(s.update(&t("eng", "en", false)), Some(true));
+        assert_eq!(s.update(&t("eng", "en", false)), None, "already hidden");
+        assert_eq!(s.update(&t("jpn", "en", false)), Some(false), "back with the other audio");
+        assert_eq!(s.update(&t("eng", "en", true)), None, "forced subtitles stay");
+        assert_eq!(s.update(&t("eng", "en", false)), Some(true));
+        s.picked();
+        assert_eq!(s.update(&t("jpn", "en", false)), Some(false));
+        assert_eq!(s.update(&t("eng", "en", false)), Some(true), "a pick with one audio language does not cover another");
+        assert_eq!(s.update(&[]), Some(false), "no tracks");
+        assert_eq!(s.update(&t("eng", "en", false)), Some(true));
+        s.picked();
+        assert_eq!(s.update(&t("eng", "en", false)), Some(false), "picked by hand");
+        s.picked();
+        assert_eq!(s.update(&t("jpn", "en", false)), None);
+        assert_eq!(s.update(&t("eng", "en", false)), None, "later picks keep earlier ones");
+        let opening = SmartSubs::new(true);
+        opening.picked();
+        assert_eq!(opening.update(&[]), None);
+        assert_eq!(opening.update(&t("eng", "en", false)), None, "picked before the tracks are known");
+        let mut forced_audio = t("eng", "en", false);
+        forced_audio[0].forced = true;
+        assert_eq!(SmartSubs::new(true).update(&forced_audio), Some(true), "only subtitles are exempt when forced");
+        assert_eq!(SmartSubs::new(false).update(&t("eng", "en", false)), None, "setting off");
     }
 
     #[test]
