@@ -222,6 +222,8 @@ const EPISODE_BUTTON: egui::Vec2 = egui::Vec2::new(150.0, 32.0);
 
 /// OS media controls, sending their events to the UI thread; `None` (logged) where unavailable.
 fn media_controls(cc: &eframe::CreationContext, tx: Sender<Msg>) -> Option<souvlaki::MediaControls> {
+    #[cfg(target_os = "android")]
+    return None;
     #[cfg(windows)]
     let hwnd = match raw_window_handle::HasWindowHandle::window_handle(cc).map(|h| h.as_raw()) {
         Ok(raw_window_handle::RawWindowHandle::Win32(h)) => Some(h.hwnd.get() as *mut std::ffi::c_void),
@@ -1662,6 +1664,8 @@ fn main() -> eframe::Result {
         viewport: vp
             .with_title("Stremflix-rs")
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).expect("bundled icon is a valid PNG")),
+        #[cfg(target_os = "android")]
+        android_app: ANDROID.get().cloned(),
         ..Default::default()
     };
     let creator: eframe::AppCreator = Box::new(move |cc| {
@@ -2751,4 +2755,24 @@ mod tests {
         assert_eq!(found.as_array().map(|a| a.iter().map(|m| m["id"].as_str()).collect::<Vec<_>>()), Some(vec![Some(test_addon::META_ID)]));
     }
 
+}
+
+#[cfg(target_os = "android")]
+static ANDROID: std::sync::OnceLock<android_activity::AndroidApp> = std::sync::OnceLock::new();
+
+/// Android entry point: keep data in the app's private folder, then start as on desktop.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(app: android_activity::AndroidApp) {
+    if let Some(dir) = app.internal_data_path() {
+        // SAFETY: runs before the app starts any thread of its own.
+        unsafe {
+            std::env::set_var("STREMFLIX_RS_DATA", dir);
+            std::env::set_var("STREMFLIX_RS_API", "off");
+        }
+    }
+    let _ = ANDROID.set(app);
+    if let Err(e) = main() {
+        stremflix_rs::elog!("error: {e:#}");
+    }
 }

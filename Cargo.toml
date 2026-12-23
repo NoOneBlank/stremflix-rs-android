@@ -51,6 +51,25 @@ notify-rust = { version = "4.18.2", default-features = false, features = ["z"] }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keepawake = "0.6"
 
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+
+[[example]]
+name = "stremflix"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[package.metadata.android]
+package = "io.github.stremflix.android"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
 # Windows media controls (SMTC) need the window's HWND.
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
