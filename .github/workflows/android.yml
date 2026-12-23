@@ -1,19 +1,24 @@
 name: android
- 
+
 on:
   workflow_dispatch:
- 
+
 jobs:
-  check:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
-      - name: Check the code for Android
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --version 0.10.0 --locked
+      - name: Build the APK
         run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          cargo ndk -t arm64-v8a --platform 26 check
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          cargo apk build --example stremflix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stremflix-apk
+          path: target/debug/apk/**/*.apk
+          if-no-files-found: error
