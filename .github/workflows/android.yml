@@ -16,4 +16,4 @@ jobs:
       - name: Check the code for Android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          cargo ndk -t arm64-v8a --platform 26 check --locked
+          cargo ndk -t arm64-v8a --platform 26 check
