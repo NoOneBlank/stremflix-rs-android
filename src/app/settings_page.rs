@@ -106,7 +106,7 @@ impl App {
             ui.set_max_width(row_width(ui));
             let step = stepper(ui, "UI scale", &format!("{:.0}%", self.ui_scale * 100.0));
             if step != 0 {
-                ui.ctx().set_zoom_factor(clamp_scale(self.ui_scale + step as f32 * 0.25));
+                ui.ctx().set_zoom_factor(clamp_scale(self.ui_scale + step as f32 * 0.25) * PHONE_ZOOM);
             }
         });
         caption(ui, "Also Ctrl and +, Ctrl and −, Ctrl and 0.");

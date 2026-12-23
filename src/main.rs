@@ -1436,6 +1436,16 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Android draws under the status bar: start the UI below it.
+    #[cfg(target_os = "android")]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        static BAR: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+        let px = *BAR.get_or_init(|| status_bar_height().unwrap_or(0));
+        if let Some(r) = raw.screen_rect.as_mut() {
+            r.min.y += px as f32 / ctx.pixels_per_point();
+        }
+    }
+
     /// Runs before each `ui`, and alone while the window is hidden, so messages, tray clicks and playback keep going.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(msg) = self.rx.try_recv() {
@@ -1493,11 +1503,11 @@ impl eframe::App for App {
             self.poster_ppp = want_ppp;
         }
         // egui's built-in zoom keys change the factor too: bound it, then persist any change.
-        let zoom = clamp_scale(ctx.zoom_factor());
-        if zoom != ctx.zoom_factor() {
-            ctx.set_zoom_factor(zoom);
+        let zoom = clamp_scale(ctx.zoom_factor() / PHONE_ZOOM);
+        if (zoom * PHONE_ZOOM - ctx.zoom_factor()).abs() > 0.001 {
+            ctx.set_zoom_factor(zoom * PHONE_ZOOM);
         }
-        if zoom != self.ui_scale {
+        if (zoom - self.ui_scale).abs() > 0.001 {
             self.ui_scale = zoom;
             if let Err(e) = settings::UI_SCALE.set(&self.db, &zoom) {
                 report(&mut self.error, format!("saving ui_scale: {e:#}"));
@@ -1671,7 +1681,7 @@ fn main() -> eframe::Result {
     let creator: eframe::AppCreator = Box::new(move |cc| {
         install_fonts(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, app.light, ACCENTS[app.accent].1);
-        cc.egui_ctx.set_zoom_factor(app.ui_scale);
+        cc.egui_ctx.set_zoom_factor(app.ui_scale * PHONE_ZOOM);
         app.gl_proc = cc.get_proc_address.clone();
         app.media = media_controls(cc, app.tx.clone());
         app.build_rows(&cc.egui_ctx);
@@ -2803,4 +2813,29 @@ fn clipboard_text() -> Option<String> {
         let _ = env.exception_clear();
     }
     text.ok().flatten()
+}
+
+/// Phone screens are narrower than the desktop layout expects, so draw everything smaller.
+const PHONE_ZOOM: f32 = if cfg!(target_os = "android") { 0.7 } else { 1.0 };
+
+/// Height of Android's status bar in pixels.
+#[cfg(target_os = "android")]
+fn status_bar_height() -> Option<i32> {
+    use jni::objects::{JObject, JValue};
+    let app = ANDROID.get()?;
+    // SAFETY: android-activity keeps the VM and activity pointers valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let mut read = || -> jni::errors::Result<i32> {
+        let res = env.call_method(&activity, "getResources", "()Landroid/content/res/Resources;", &[])?.l()?;
+        let (name, kind, pkg) = (env.new_string("status_bar_height")?, env.new_string("dimen")?, env.new_string("android")?);
+        let id = env.call_method(&res, "getIdentifier", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I", &[JValue::Object(&name), JValue::Object(&kind), JValue::Object(&pkg)])?.i()?;
+        env.call_method(&res, "getDimensionPixelSize", "(I)I", &[JValue::Int(id)])?.i()
+    };
+    let height = read();
+    if height.is_err() {
+        let _ = env.exception_clear();
+    }
+    height.ok()
 }
