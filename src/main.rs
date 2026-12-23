@@ -2776,3 +2776,31 @@ fn android_main(app: android_activity::AndroidApp) {
         stremflix_rs::elog!("error: {e:#}");
     }
 }
+
+/// Text on Android's clipboard: the UI library has no paste support here, so ask the system through JNI.
+#[cfg(target_os = "android")]
+fn clipboard_text() -> Option<String> {
+    use jni::objects::{JObject, JString, JValue};
+    let app = ANDROID.get()?;
+    // SAFETY: android-activity keeps the VM and activity pointers valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let mut read = || -> jni::errors::Result<Option<String>> {
+        let name = env.new_string("clipboard")?;
+        let manager = env.call_method(&activity, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&name)])?.l()?;
+        let clip = env.call_method(&manager, "getPrimaryClip", "()Landroid/content/ClipData;", &[])?.l()?;
+        if clip.is_null() {
+            return Ok(None);
+        }
+        let item = env.call_method(&clip, "getItemAt", "(I)Landroid/content/ClipData$Item;", &[JValue::Int(0)])?.l()?;
+        let chars = env.call_method(&item, "coerceToText", "(Landroid/content/Context;)Ljava/lang/CharSequence;", &[JValue::Object(&activity)])?.l()?;
+        let string = env.call_method(&chars, "toString", "()Ljava/lang/String;", &[])?.l()?;
+        Ok(Some(env.get_string(&JString::from(string))?.into()))
+    };
+    let text = read();
+    if text.is_err() {
+        let _ = env.exception_clear();
+    }
+    text.ok().flatten()
+}

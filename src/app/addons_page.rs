@@ -17,6 +17,12 @@ impl App {
                 Ok(Msg::Installed(url, m, None))
             });
         }
+        #[cfg(target_os = "android")]
+        if ui.button("Paste URL").clicked() {
+            if let Some(text) = clipboard_text() {
+                self.addon_url = text.trim().to_string();
+            }
+        }
         if form_row(ui, "Stremio data", &mut self.import_path, "Auto-detect local Stremio", "Import from Stremio", Some("Import addons, library, watched titles and progress"), true) {
             let path = Some(PathBuf::from(self.import_path.trim())).filter(|p| !p.as_os_str().is_empty());
             self.spawn(&ctx, async move {
