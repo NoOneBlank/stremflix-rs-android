@@ -966,6 +966,9 @@ pub fn proxy_url(kind: &str, addr: &str, user: &str, pass: &str) -> std::result:
 
 /// `b` routed through [`PROXY`], except loopback (the local torrent stream, local addons).
 pub fn with_proxy(b: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder> {
+    // Android: the system certificate verifier needs Java setup this app lacks, so use bundled Mozilla roots.
+    #[cfg(target_os = "android")]
+    let b = b.tls_certs_only(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().filter_map(|c| reqwest::Certificate::from_der(c).ok()));
     let Some(url) = PROXY.get() else { return Ok(b) };
     let p = reqwest::Proxy::all(url.as_str()).map_err(|_| anyhow::anyhow!("invalid proxy setting"))?;
     Ok(b.proxy(p.no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1"))))

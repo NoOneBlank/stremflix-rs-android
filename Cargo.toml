@@ -53,6 +53,7 @@ keepawake = "0.6"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["native-activity"] }
+webpki-root-certs = "1"
 
 [[example]]
 name = "stremflix"
