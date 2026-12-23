@@ -1,0 +1,47 @@
+name: Bug report
+description: Something is broken, crashes, or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please leave out addon URLs (they can contain your account tokens) and magnet links.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What you did, what happened, and what you expected. Screenshots and videos can be dropped in here.
+      placeholder: |
+        1. Played an episode from Continue Watching
+        2. Pressed the next episode button
+        3. The picture went black but the sound kept playing. I expected the next episode to start.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Which build do you use?
+      options:
+        - Windows
+        - macOS
+        - Linux (AppImage)
+        - Linux (.tar.gz)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the app under Settings → Diagnostics. If the app won't open, give the name of the file you downloaded.
+      placeholder: 1.6.0 (v1.6.0 08719e4)
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file (optional, helps a lot)
+      description: |
+        In the app, click Settings → Diagnostics → Export diagnostics, then drop the saved `diagnostics.txt` in here. It holds your version, OS and recent log. Links are shortened to the site name, but file names can appear, so take a quick look first.
+
+        If the app won't open, copy any error you see instead.

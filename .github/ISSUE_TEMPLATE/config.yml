@@ -1,0 +1,5 @@
+blank_issues_enabled: true # for questions and developer notes that fit neither form
+contact_links:
+  - name: How do I use the app?
+    url: https://github.com/theoneand33/stremflix-rs#usage
+    about: Player keys, addons, torrents, Stremio import and sync are explained in the README.

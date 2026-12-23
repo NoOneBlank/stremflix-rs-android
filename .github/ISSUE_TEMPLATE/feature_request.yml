@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something new or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Already planned ideas are in [TODO.md](https://github.com/theoneand33/stremflix-rs/blob/main/TODO.md). If yours is there, you can still open a request to say why you need it.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and why?
+      description: Describe what you want to do and what gets in the way today. If another app does it well, name it or add a screenshot.
+      placeholder: I watch with headphones on one device and speakers on another, so I'd like to choose the audio output in the player.
+    validations:
+      required: true
