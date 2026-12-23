@@ -7,7 +7,7 @@ Size: **S** under a day · **M** a few days · **L** a week or more · **XL** a 
 
 | Item | Priority | Size | Notes |
 |---|---|---|---|
-| Windows installer or signed exe | P3 | M | Without signing, SmartScreen shows a warning. |
+| Signed Windows exe and installer | P3 | M | Without signing, SmartScreen shows a warning. |
 
 ## Stremio features this client lacks
 

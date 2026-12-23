@@ -73,3 +73,6 @@ jobs:
           $dir >> $env:GITHUB_PATH # tests load libmpv-2.dll at runtime
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+      - name: Test the installer (Windows)
+        if: runner.os == 'Windows'
+        run: ./packaging/windows/test-setup.ps1 target\debug\test-addon.exe

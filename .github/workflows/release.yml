@@ -163,6 +163,15 @@ jobs:
             cp target/release/stremflix-rs README.md "$NAME/"
             tar czf "$NAME.tar.gz" "$NAME"
           fi
+      - name: Package installer (Windows)
+        if: runner.os == 'Windows'
+        env:
+          NAME: stremflix-rs-${{ env.TAG }}-${{ matrix.target }}
+          VERSION: ${{ inputs.version || 'nightly' }}
+        run: |
+          # wraps the folder the Package step made; Inno Setup comes with the runner image
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" "/DSource=$PWD\$env:NAME" "/O$PWD" packaging\windows\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
       - name: Package AppImage (Linux)
         if: runner.os == 'Linux'
         env:
@@ -193,6 +202,7 @@ jobs:
           path: |
             *.tar.gz
             *.zip
+            stremflix-rs-setup.exe
             *.AppImage
             *.AppImage.zsync
           if-no-files-found: error
@@ -210,9 +220,9 @@ jobs:
         run: |
           if [ "$TAG" = nightly ]; then
             gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-            gh release create nightly *.tar.gz *.zip *.AppImage *.AppImage.zsync --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            gh release create nightly *.tar.gz *.zip stremflix-rs-setup.exe *.AppImage *.AppImage.zsync --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Nightly ($(date -u +%F' '%H:%M) UTC, ${GITHUB_SHA::7})" --notes "Automated build of $GITHUB_SHA." --prerelease
           else
-            gh release create "$TAG" *.tar.gz *.zip *.AppImage *.AppImage.zsync --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            gh release create "$TAG" *.tar.gz *.zip stremflix-rs-setup.exe *.AppImage *.AppImage.zsync --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "$TAG" --generate-notes $([[ "$TAG" == *-* ]] && echo --prerelease) # keeps betas out of /releases/latest
           fi

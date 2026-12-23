@@ -14,13 +14,15 @@ The client ships with no content sources; you install every addon yourself. Desi
 
 ## Install
 
-Download a build from GitHub Releases (`stremflix-rs-<tag>-<target>`):
+Download a build from GitHub Releases (`stremflix-rs-<tag>-<target>`, or `stremflix-rs-setup.exe`):
 
 | Target | Archive |
 |---|---|
 | `linux-x86_64`, `linux-arm64` | `.AppImage` (bundles libmpv), `.tar.gz` (needs system libmpv) |
 | `macos-arm64`, `macos-x86_64` | `.tar.gz` with `Stremflix-rs.app` |
-| `windows-x86_64` | `.zip` (includes `libmpv-2.dll`) |
+| `windows-x86_64` | `stremflix-rs-setup.exe` (installer), `.zip` (portable); both include `libmpv-2.dll` |
+
+The Windows installer needs no admin rights: it installs for the current user in `%LOCALAPPDATA%\Programs\Stremflix-rs`. Uninstalling keeps your data in `%APPDATA%\stremflix-rs`. The builds are unsigned, so SmartScreen may warn on first run.
 
 A nightly build runs every 3 hours when `main` has new commits; tagged releases are cut manually. Release builds check their channel on startup and offer to install a newer build in place (it runs after a restart).
 
