@@ -822,17 +822,32 @@ pub fn card_strip(ui: &mut egui::Ui, salt: &str, n: usize, mut add: impl FnMut(&
     near_end
 }
 
-/// A sideways row takes the whole touch drag and drops its vertical part: hand that to the page.
+/// A sideways row takes the whole touch drag. At the start of a drag on one, note whether it is mostly vertical.
+/// Decided once: the row moves as the page scrolls, so it can't be asked again later.
 pub(crate) fn pass_vertical_drag(ui: &mut egui::Ui, row: egui::Rect) {
     if !cfg!(target_os = "android") {
         return;
     }
-    let dy = ui.input(|i| {
+    let vertical = ui.input(|i| {
         let p = &i.pointer;
-        let (d, here) = (p.delta(), p.press_origin().is_some_and(|o| row.contains(o)));
-        if here && p.is_decidedly_dragging() && d.y.abs() > d.x.abs() { d.y } else { 0.0 }
+        let origin = p.press_origin().filter(|o| p.is_decidedly_dragging() && row.contains(*o))?;
+        let total = p.latest_pos()? - origin;
+        Some(total.y.abs() > total.x.abs())
     });
-    if dy != 0.0 {
+    if let Some(v) = vertical {
+        ui.data_mut(|d| {
+            d.get_temp_mut_or(egui::Id::new("row_drag"), v);
+        });
+    }
+}
+
+/// Scroll the page for a vertical drag that began on a row, until the finger lifts. Call inside the page's scroll area.
+pub(crate) fn scroll_page_for_row_drag(ui: &mut egui::Ui) {
+    let id = egui::Id::new("row_drag");
+    let (down, dy) = ui.input(|i| (i.pointer.any_down(), i.pointer.delta().y));
+    if !down {
+        ui.data_mut(|d| d.remove::<bool>(id));
+    } else if ui.data(|d| d.get_temp::<bool>(id)) == Some(true) && dy != 0.0 {
         ui.scroll_with_delta_animation(vec2(0.0, dy), egui::style::ScrollAnimation::none());
     }
 }

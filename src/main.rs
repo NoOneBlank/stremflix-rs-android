@@ -1552,6 +1552,15 @@ impl eframe::App for App {
         let esc = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, .. });
         let back = ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Extra1) || (!self.had_focus && i.events.iter().any(esc)));
         if back && !self.search_open && !egui::Popup::is_any_open(&ctx) {
+            // Android: from another tab, back goes Home; from Home itself it leaves the app.
+            #[cfg(target_os = "android")]
+            if self.file_pick.is_none() {
+                if self.tab != Tab::Home {
+                    self.tab = Tab::Home;
+                } else if self.selected.is_none() && self.search_page.is_none() {
+                    leave_app();
+                }
+            }
             self.go_back();
         }
         // The search page lives on Home; any other tab (also set by links) closes it.
@@ -1600,6 +1609,7 @@ impl eframe::App for App {
                         Tab::Settings => self.ui_settings(ui),
                     }
                 });
+                scroll_page_for_row_drag(ui);
             });
             // After the page, so the header paints over it and takes the clicks.
             self.ui_header(ui, full, page.state.clamped_offset().y);
@@ -2846,4 +2856,18 @@ fn status_bar_height() -> Option<i32> {
         let _ = env.exception_clear();
     }
     height.ok()
+}
+
+/// Send the app to the background, as back on an Android app's first screen does.
+#[cfg(target_os = "android")]
+fn leave_app() {
+    use jni::objects::{JObject, JValue};
+    let Some(app) = ANDROID.get() else { return };
+    // SAFETY: android-activity keeps the VM and activity pointers valid while the app runs.
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    if env.call_method(&activity, "moveTaskToBack", "(Z)Z", &[JValue::Bool(1)]).is_err() {
+        let _ = env.exception_clear();
+    }
 }
