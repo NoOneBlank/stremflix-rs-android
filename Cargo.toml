@@ -21,7 +21,6 @@ getrandom = "0.4.3"
 jiff = { version = "0.2.39", default-features = false, features = ["std"] }
 if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-keepawake = "0.6"
 libloading = "0.8"
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls", "http-api", "tracing-subscriber-utils"] }
 librqbit-dualstack-sockets = "0.7.0"
@@ -48,6 +47,9 @@ url = "2.5.8"
 walkdir = "2.5.0"
 qrcode = { version = "0.14", default-features = false }
 notify-rust = { version = "4.18.2", default-features = false, features = ["z"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keepawake = "0.6"
 
 # Windows media controls (SMTC) need the window's HWND.
 [target.'cfg(windows)'.dependencies]
