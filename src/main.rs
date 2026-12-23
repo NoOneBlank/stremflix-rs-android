@@ -1439,6 +1439,14 @@ impl eframe::App for App {
     /// Android draws under the status bar: start the UI below it.
     #[cfg(target_os = "android")]
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // The system back button does what Esc does.
+        for e in &mut raw.events {
+            if let egui::Event::Key { key, .. } = e {
+                if *key == egui::Key::BrowserBack {
+                    *key = egui::Key::Escape;
+                }
+            }
+        }
         static BAR: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
         let px = *BAR.get_or_init(|| status_bar_height().unwrap_or(0));
         if let Some(r) = raw.screen_rect.as_mut() {

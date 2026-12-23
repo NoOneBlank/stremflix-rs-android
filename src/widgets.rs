@@ -798,7 +798,7 @@ pub fn card_strip(ui: &mut egui::Ui, salt: &str, n: usize, mut add: impl FnMut(&
     let mut near_end = false;
     let slot = CARD * GROW + vec2(0.0, CAPTION_H);
     let step = slot.x + ui.spacing().item_spacing.x;
-    egui::ScrollArea::horizontal().id_salt(salt).show_viewport(ui, |ui, view| {
+    let row = egui::ScrollArea::horizontal().id_salt(salt).show_viewport(ui, |ui, view| {
         ui.set_width((step * n as f32 - ui.spacing().item_spacing.x).max(0.0));
         ui.set_height(slot.y);
         let origin = ui.max_rect().min;
@@ -818,7 +818,23 @@ pub fn card_strip(ui: &mut egui::Ui, salt: &str, n: usize, mut add: impl FnMut(&
             });
         }
     });
+    pass_vertical_drag(ui, row.inner_rect);
     near_end
+}
+
+/// A sideways row takes the whole touch drag and drops its vertical part: hand that to the page.
+pub(crate) fn pass_vertical_drag(ui: &mut egui::Ui, row: egui::Rect) {
+    if !cfg!(target_os = "android") {
+        return;
+    }
+    let dy = ui.input(|i| {
+        let p = &i.pointer;
+        let (d, here) = (p.delta(), p.press_origin().is_some_and(|o| row.contains(o)));
+        if here && p.is_decidedly_dragging() && d.y.abs() > d.x.abs() { d.y } else { 0.0 }
+    });
+    if dy != 0.0 {
+        ui.scroll_with_delta_animation(vec2(0.0, dy), egui::style::ScrollAnimation::none());
+    }
 }
 
 /// Makes a painted card a checkbox: a round check in its top-left corner, and an accent ring when selected.
