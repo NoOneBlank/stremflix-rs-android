@@ -798,7 +798,7 @@ pub fn card_strip(ui: &mut egui::Ui, salt: &str, n: usize, mut add: impl FnMut(&
     let mut near_end = false;
     let slot = CARD * GROW + vec2(0.0, CAPTION_H);
     let step = slot.x + ui.spacing().item_spacing.x;
-    let row = egui::ScrollArea::horizontal().id_salt(salt).show_viewport(ui, |ui, view| {
+    egui::ScrollArea::horizontal().id_salt(salt).show_viewport(ui, |ui, view| {
         ui.set_width((step * n as f32 - ui.spacing().item_spacing.x).max(0.0));
         ui.set_height(slot.y);
         let origin = ui.max_rect().min;
@@ -818,38 +818,7 @@ pub fn card_strip(ui: &mut egui::Ui, salt: &str, n: usize, mut add: impl FnMut(&
             });
         }
     });
-    pass_vertical_drag(ui, row.inner_rect);
     near_end
-}
-
-/// A sideways row takes the whole touch drag. At the start of a drag on one, note whether it is mostly vertical.
-/// Decided once: the row moves as the page scrolls, so it can't be asked again later.
-pub(crate) fn pass_vertical_drag(ui: &mut egui::Ui, row: egui::Rect) {
-    if !cfg!(target_os = "android") {
-        return;
-    }
-    let vertical = ui.input(|i| {
-        let p = &i.pointer;
-        let origin = p.press_origin().filter(|o| p.is_decidedly_dragging() && row.contains(*o))?;
-        let total = p.latest_pos()? - origin;
-        Some(total.y.abs() > total.x.abs())
-    });
-    if let Some(v) = vertical {
-        ui.data_mut(|d| {
-            d.get_temp_mut_or(egui::Id::new("row_drag"), v);
-        });
-    }
-}
-
-/// Scroll the page for a vertical drag that began on a row, until the finger lifts. Call inside the page's scroll area.
-pub(crate) fn scroll_page_for_row_drag(ui: &mut egui::Ui) {
-    let id = egui::Id::new("row_drag");
-    let (down, dy) = ui.input(|i| (i.pointer.any_down(), i.pointer.delta().y));
-    if !down {
-        ui.data_mut(|d| d.remove::<bool>(id));
-    } else if ui.data(|d| d.get_temp::<bool>(id)) == Some(true) && dy != 0.0 {
-        ui.scroll_with_delta_animation(vec2(0.0, dy), egui::style::ScrollAnimation::none());
-    }
 }
 
 /// Makes a painted card a checkbox: a round check in its top-left corner, and an accent ring when selected.
@@ -1099,5 +1068,55 @@ mod tests {
         }
         let fill = fill.expect("menu should render once opened");
         assert!(fill.a() < 255 && fill != accent(&ctx));
+    }
+}
+
+/// How the page itself is dragged. On Android never: `touch_scroll_page` does it, so rows can't swallow the swipe.
+pub(crate) fn page_scroll_source() -> egui::scroll_area::ScrollSource {
+    let mut source = egui::scroll_area::ScrollSource::default();
+    if cfg!(target_os = "android") {
+        source.drag = egui::scroll_area::DragScroll::Never;
+    }
+    source
+}
+
+/// Scroll the page for any mostly vertical swipe, wherever it began, with a glide after lifting.
+/// Call inside the page's scroll area.
+pub(crate) fn touch_scroll_page(ui: &mut egui::Ui) {
+    if !cfg!(target_os = "android") {
+        return;
+    }
+    let id = egui::Id::new("touch_scroll");
+    // (direction once decided, current speed)
+    let (mut vertical, mut speed): (Option<bool>, f32) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let (down, pressed, dragging, total, dy, velocity, dt) = ui.input(|i| {
+        let p = &i.pointer;
+        let total = p.press_origin().zip(p.latest_pos()).map(|(a, b)| b - a);
+        (p.any_down(), p.any_pressed(), p.is_decidedly_dragging(), total, p.delta().y, p.velocity().y, i.stable_dt.min(0.05))
+    });
+    if pressed {
+        (vertical, speed) = (None, 0.0);
+    }
+    let mut step = 0.0;
+    if down {
+        if vertical.is_none() && dragging {
+            vertical = total.map(|t| t.y.abs() > t.x.abs());
+            // Include the movement made before the drag counted as one.
+            step = total.filter(|_| vertical == Some(true)).map_or(0.0, |t| t.y);
+        } else if vertical == Some(true) {
+            step = dy;
+        }
+        speed = if vertical == Some(true) { velocity } else { 0.0 };
+    } else {
+        vertical = None;
+        if speed.abs() > 30.0 {
+            step = speed * dt;
+            speed *= (-4.0 * dt).exp();
+            ui.ctx().request_repaint();
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, (vertical, speed)));
+    if step != 0.0 {
+        ui.scroll_with_delta_animation(vec2(0.0, step), egui::style::ScrollAnimation::none());
     }
 }

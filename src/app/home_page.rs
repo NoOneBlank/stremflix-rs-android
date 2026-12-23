@@ -337,7 +337,7 @@ impl App {
         }
         if !self.recent.is_empty() {
             row_title(ui, "Continue Watching");
-            let row = egui::ScrollArea::horizontal().id_salt("recent").show(ui, |ui| {
+            egui::ScrollArea::horizontal().id_salt("recent").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for p in &self.recent {
                         let (r, rect) = card(ui, CARD, &p.title);
@@ -370,7 +370,6 @@ impl App {
                     }
                 });
             });
-            pass_vertical_drag(ui, row.inner_rect);
         }
         let mut fresh: Vec<(&MetaPreview, &Video)> = self
             .new_episodes
@@ -381,7 +380,7 @@ impl App {
         fresh.sort_by(|a, b| b.1.released.cmp(&a.1.released));
         if !fresh.is_empty() {
             row_title(ui, "New Episodes");
-            let row = egui::ScrollArea::horizontal().id_salt("new_episodes").show(ui, |ui| {
+            egui::ScrollArea::horizontal().id_salt("new_episodes").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (m, v) in fresh {
                         let label = format!("{} S{}E{}", m.name, v.season.unwrap_or(0), v.episode.unwrap_or(0));
@@ -394,11 +393,10 @@ impl App {
                     }
                 });
             });
-            pass_vertical_drag(ui, row.inner_rect);
         }
         if !self.watched.is_empty() {
             row_title(ui, "Watch It Again");
-            let row = egui::ScrollArea::horizontal().id_salt("watched").show(ui, |ui| {
+            egui::ScrollArea::horizontal().id_salt("watched").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for w in &self.watched {
                         let (r, rect) = card(ui, CARD, &w.title);
@@ -417,7 +415,6 @@ impl App {
                     }
                 });
             });
-            pass_vertical_drag(ui, row.inner_rect);
         }
         let (mut more, mut retry) = (Vec::new(), Vec::new());
         for row in &self.rows {

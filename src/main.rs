@@ -1596,7 +1596,7 @@ impl eframe::App for App {
             }
             // No shrinking: a page of narrow rows would pull the scroll bar in from the window edge.
             // Own offset per tab and for the detail and search pages, so one page's scroll never carries into another.
-            let page = egui::ScrollArea::vertical().id_salt((self.tab.name(), self.tab == Tab::Home && self.selected.is_some(), self.search_page.is_some())).auto_shrink(false).show(ui, |ui| {
+            let page = egui::ScrollArea::vertical().id_salt((self.tab.name(), self.tab == Tab::Home && self.selected.is_some(), self.search_page.is_some())).auto_shrink(false).scroll_source(page_scroll_source()).show(ui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: PAGE_X, right: PAGE_X, top: 0, bottom: 32 }).show(ui, |ui| {
                     if !banner {
                         ui.add_space(HEADER_H + 8.0);
@@ -1609,7 +1609,9 @@ impl eframe::App for App {
                         Tab::Settings => self.ui_settings(ui),
                     }
                 });
-                scroll_page_for_row_drag(ui);
+                if !self.search_open && !egui::Popup::is_any_open(&ctx) {
+                    touch_scroll_page(ui);
+                }
             });
             // After the page, so the header paints over it and takes the clicks.
             self.ui_header(ui, full, page.state.clamped_offset().y);
