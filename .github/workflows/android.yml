@@ -19,6 +19,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download 2026-09-17 --repo mpv-android/mpv-android --pattern app-default-arm64-v8a-release.apk --output mpv.apk
+          mkdir -p libs/arm64-v8a
           unzip -j mpv.apk 'lib/arm64-v8a/*.so' -d libs/arm64-v8a
           rm -f libs/arm64-v8a/libplayer.so
       - name: Build the APK
