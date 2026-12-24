@@ -14,6 +14,13 @@ jobs:
           targets: aarch64-linux-android
       - name: Install cargo-apk
         run: cargo install cargo-apk --version 0.10.0 --locked
+      - name: Fetch libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 2026-09-17 --repo mpv-android/mpv-android --pattern app-default-arm64-v8a-release.apk --output mpv.apk
+          unzip -j mpv.apk 'lib/arm64-v8a/*.so' -d libs/arm64-v8a
+          rm -f libs/arm64-v8a/libplayer.so
       - name: Build the APK
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
