@@ -50,7 +50,7 @@ impl Tab {
 /// Tab shown at the last exit; missing or unknown is Home.
 const TAB: Setting<Tab> = Setting::new("tab", || Tab::Home, Tab::from_name, |t| t.name().into());
 /// Side margin of every page; a banner bleeds out through it to the window edges.
-const PAGE_X: i8 = 40;
+const PAGE_X: i8 = if cfg!(target_os = "android") { 16 } else { 40 };
 
 /// Speed limit choices in bytes/s; 0 is unlimited.
 const SPEED_LIMITS: [(&str, u32); 6] = [("Unlimited", 0), ("500 KB/s", 500_000), ("1 MB/s", 1_000_000), ("2 MB/s", 2_000_000), ("5 MB/s", 5_000_000), ("10 MB/s", 10_000_000)];
