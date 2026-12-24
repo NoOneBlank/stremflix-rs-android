@@ -4,16 +4,17 @@ use crate::*;
 
 #[cfg(target_os = "android")]
 fn set_android_orientation(orientation: i32) {
-    let ctx = ndk_context::android_context();
-    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }) else { return };
+    use jni::objects::{JObject, JValue};
+    let Some(app) = crate::ANDROID.get() else { return };
+    // SAFETY: android-activity keeps the VM and activity pointers valid while the app runs.
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return };
     let Ok(mut env) = vm.attach_current_thread() else { return };
-    let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
-    let _ = env.call_method(
-        activity,
-        "setRequestedOrientation",
-        "(I)V",
-        &[jni::objects::JValue::Int(orientation)],
-    );
+    // Must be the Activity itself: the application context has no setRequestedOrientation.
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    if env.call_method(&activity, "setRequestedOrientation", "(I)V", &[JValue::Int(orientation)]).is_err() {
+        // An exception left pending aborts the app at the next Java call.
+        let _ = env.exception_clear();
+    }
 }
 
 #[cfg(not(target_os = "android"))]
