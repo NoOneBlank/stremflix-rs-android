@@ -111,11 +111,18 @@ impl App {
     }
 
     pub(crate) fn search(&mut self, ctx: &egui::Context) {
+        self.run_search(ctx, true);
+    }
+
+    /// `remember` is false for searches run while still typing, which don't belong in the history.
+    pub(crate) fn run_search(&mut self, ctx: &egui::Context, remember: bool) {
         let query = self.search.trim().to_string();
         if query.is_empty() {
             return;
         }
-        self.remember_search(&query);
+        if remember {
+            self.remember_search(&query);
+        }
         let rows: Vec<Row> = self
             .search_catalogs()
             .into_iter()

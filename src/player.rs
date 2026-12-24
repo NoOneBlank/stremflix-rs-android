@@ -986,6 +986,7 @@ impl Player {
         if cfg!(target_os = "android") {
             opts.push(("ao".into(), "aaudio,opensles".into()));
             opts.push(("hwdec".into(), "no".into()));
+            opts.push(("framedrop".into(), "decoder+vo".into()));
         }
         opts.extend(parse_args(&std::env::var("STREMFLIX_RS_MPV_ARGS").unwrap_or_default()));
         init_mpv(mpv, &opts)?;
@@ -1046,7 +1047,14 @@ impl Player {
     /// buffering or seeking, this reopens it at the target instead: that cancels the stalled read.
     pub fn seek(&mut self, to: f64, relative: bool) -> Result<()> {
         if self.loaded && !self.state.buffering && !self.state.seeking {
-            return self.command(&["seek", &format!("{to:.1}"), if relative { "relative+exact" } else { "absolute" }]);
+            // Android decodes in software: jump to a keyframe so the picture needn't catch up.
+            let mode = match (relative, cfg!(target_os = "android")) {
+                (true, false) => "relative+exact",
+                (false, false) => "absolute",
+                (true, true) => "relative+keyframes",
+                (false, true) => "absolute+keyframes",
+            };
+            return self.command(&["seek", &format!("{to:.1}"), mode]);
         }
         let mut t = if relative { self.state.pos + to } else { to }.max(0.0);
         if self.state.dur > 0.0 {

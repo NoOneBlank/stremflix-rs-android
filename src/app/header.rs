@@ -109,6 +109,21 @@ impl App {
         let area = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0));
         let frame = egui::Frame::popup(&ctx.global_style()).corner_radius(14).inner_margin(0);
         let (mut run, mut del, mut clear) = (None, None, false);
+        let mut picked = None;
+        // Search by itself once typing pauses.
+        let typed = self.search.trim().to_string();
+        let now = ctx.input(|i| i.time);
+        let (last, since): (String, f64) = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+        if typed != last {
+            ctx.data_mut(|d| d.insert_temp(id, (typed.clone(), now)));
+            ctx.request_repaint_after(std::time::Duration::from_millis(600));
+        } else if typed.chars().count() >= 3 && self.search_page.as_ref().is_none_or(|p| p.query != typed) {
+            if now - since >= 0.5 {
+                self.run_search(ctx, false);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        }
         let resp = egui::Modal::new(id).area(area).frame(frame).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 32.0).min(576.0));
             let weak = ui.visuals().weak_text_color();
@@ -135,7 +150,15 @@ impl App {
                 if !self.search.trim().is_empty() {
                     ui.vertical_centered(|ui| {
                         ui.add_space(18.0);
-                        muted(ui, "Press Enter to search");
+                        let found: Vec<_> = self.search_page.iter().filter(|p| p.query == self.search.trim()).flat_map(|p| &p.rows).flat_map(|r| r.page.items.iter().flatten().take(3).map(|m| (kind_label(&r.src.1), m))).take(6).collect();
+                        if found.is_empty() {
+                            muted(ui, "Keep typing, or press Enter to search");
+                        }
+                        for (kind, m) in found {
+                            if ui.add_sized([ui.available_width(), 36.0], egui::Button::new(format!("{}  ·  {kind}", m.name)).truncate()).clicked() {
+                                picked = Some(m.clone());
+                            }
+                        }
                         ui.add_space(18.0);
                     });
                 } else if self.search_history.is_empty() {
@@ -174,7 +197,11 @@ impl App {
             }
             self.save_search_history();
         }
-        if let Some(q) = run {
+        if let Some(m) = picked {
+            self.remember_search(&m.name);
+            self.search_open = false;
+            self.open_meta(ctx, m, false);
+        } else if let Some(q) = run {
             self.search = q;
             self.search(ctx);
             self.search_open = false;
