@@ -2,11 +2,29 @@
 
 use crate::*;
 
+#[cfg(target_os = "android")]
+fn set_android_orientation(orientation: i32) {
+    let ctx = ndk_context::android_context();
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+    let _ = env.call_method(
+        activity,
+        "setRequestedOrientation",
+        "(I)V",
+        &[jni::objects::JValue::Int(orientation)],
+    );
+}
+
+#[cfg(not(target_os = "android"))]
+fn set_android_orientation(_orientation: i32) {}
+
 impl App {
     /// Leave the player like its Back button does, so what opens next isn't behind it.
     pub(crate) fn leave_player(&mut self, ctx: &egui::Context) {
         if self.player.is_some() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            ctx.data_mut(|d| d.remove::<bool>(egui::Id::new("player_orientation_set")));
             self.stop_player();
         }
     }
@@ -25,6 +43,7 @@ impl App {
         self.preload = None;
         self.save_progress();
         self.player = None;
+        set_android_orientation(-1); // restore system default
     }
 
     /// A media key or OS overlay button; ignored when nothing plays.
@@ -194,7 +213,19 @@ impl App {
     /// While casting it is the TV's remote: no video, and the controls stay.
     pub(crate) fn ui_player(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let rot_id = egui::Id::new("player_orientation_set");
+        if !ctx.data(|d| d.get_temp::<bool>(rot_id).unwrap_or(false)) {
+            set_android_orientation(6); // 6 = sensorLandscape, 4 = sensor
+            ctx.data_mut(|d| d.insert_temp(rot_id, true));
+        }
         let rect = ui.max_rect();
+        // Match the Android left-side cutout/safe-area inset on the right side for controls.
+        let right_pad = if cfg!(target_os = "android") {
+            if rect.left() > 0.0 { rect.left() } else { 42.0 }
+        } else {
+            0.0
+        };
+        let crect = egui::Rect::from_min_max(rect.min, pos2(rect.right() - right_pad, rect.bottom()));
         let has_next = self.playing_episode() && self.episode.as_ref().is_some_and(|c| next_episode(&self.episodes, &c.id).is_some());
         let mut next = false;
         // Up-next card: series name, episode label, and its still (else the series background, else poster).
@@ -405,15 +436,15 @@ impl App {
             back |= icon(ui, rect.min + vec2(44.0, 46.0), icons::CARET_LEFT, "Back to browse").clicked();
             // Truncated with an ellipsis so a long title stops short of the full screen button.
             let mut job = egui::text::LayoutJob::simple_singleline(p.title.clone(), egui::FontId::proportional(17.0), white);
-            job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 82.0 - 96.0).max(0.0));
+            job.wrap = egui::text::TextWrapping::truncate_at_width((crect.width() - 82.0 - 96.0).max(0.0));
             let title = paint.layout_job(job);
             paint.galley(rect.min + vec2(82.0, 46.0 - title.size().y / 2.0), title, white);
-            toggle_fs |= icon(ui, pos2(rect.right() - 52.0, rect.top() + 46.0), if fs { icons::ARROWS_IN } else { icons::ARROWS_OUT }, if fs { "Exit full screen" } else { "Full screen" }).clicked();
+            toggle_fs |= icon(ui, pos2(crect.right() - 52.0, rect.top() + 46.0), if fs { icons::ARROWS_IN } else { icons::ARROWS_OUT }, if fs { "Exit full screen" } else { "Full screen" }).clicked();
 
             // Seek bar between elapsed and total time: thin track, purple progress and knob; drag or click to seek.
             let font = egui::FontId::proportional(15.0);
             let by = rect.bottom() - 84.0;
-            let bar = egui::Rect::from_min_max(pos2(rect.left() + 100.0, by - 12.0), pos2(rect.right() - 100.0, by + 12.0));
+            let bar = egui::Rect::from_min_max(pos2(rect.left() + 100.0, by - 12.0), pos2(crect.right() - 100.0, by + 12.0));
             let r = ui.interact(bar, ui.scope_id().with("seek"), Sense::CLICK | Sense::DRAG);
             r.widget_info(|| egui::WidgetInfo::slider(true, st.pos, "Seek"));
             let at = |x: f32| (((x - bar.left()) / bar.width()).clamp(0.0, 1.0) as f64) * st.dur;
@@ -462,7 +493,7 @@ impl App {
                         // The previous preview stays up while the next one renders.
                         let s = vec2(size[0] as f32, size[1] as f32);
                         // min/max, not clamp: clamp panics once the window is narrower than the preview.
-                        let x = h.x.min(rect.right() - 8.0 - s.x / 2.0).max(rect.left() + 8.0 + s.x / 2.0);
+                        let x = h.x.min(crect.right() - 8.0 - s.x / 2.0).max(rect.left() + 8.0 + s.x / 2.0);
                         let img = egui::Rect::from_center_size(pos2(x, label_y - 28.0 - s.y / 2.0), s);
                         paint.rect_filled(img.expand(2.0), 6, Color32::from_black_alpha((220.0 * a) as u8));
                         match &p.thumb {
@@ -481,7 +512,7 @@ impl App {
                 th.leave();
             }
             paint.text(pos2(rect.left() + 24.0, by), egui::Align2::LEFT_CENTER, fmt_time(pos), font.clone(), white);
-            paint.text(pos2(rect.right() - 24.0, by), egui::Align2::RIGHT_CENTER, fmt_time(st.dur), font, white);
+            paint.text(pos2(crect.right() - 24.0, by), egui::Align2::RIGHT_CENTER, fmt_time(st.dur), font, white);
 
             // Control row: play, next episode, volume on the left; audio, subtitles, playback on the right.
             let y = rect.bottom() - 38.0;
@@ -497,7 +528,7 @@ impl App {
             }
             let vmax = if p.on_tv { TV_VOLUME_MAX } else { VOLUME_MAX };
             // Volume slider next to the speaker.
-            let vbar = egui::Rect::from_min_size(pos2(vx + 36.0, y - 12.0), vec2(volume_width(vx + 36.0, rect.right()), 24.0));
+            let vbar = egui::Rect::from_min_size(pos2(vx + 36.0, y - 12.0), vec2(volume_width(vx + 36.0, crect.right()), 24.0));
             let vr = ui.interact(vbar, vol_id, Sense::CLICK | Sense::DRAG);
             vr.widget_info(|| egui::WidgetInfo::slider(true, p.volume, "Volume"));
             // Not `dragged`: that waits for egui's click-or-drag decision, so a press did nothing until release or 6 px.
@@ -521,7 +552,7 @@ impl App {
             // Audio, subtitles, playback and cast each open their own popover above the button; all but the last are mpv's.
             let menus = [(Menu::Audio, icons::WAVEFORM, "Audio"), (Menu::Subtitles, icons::SUBTITLES, "Subtitles"), (Menu::Playback, icons::GEAR, "Playback"), (Menu::Cast, icons::SCREENCAST, "Play on TV")];
             let menus = &menus[if tv.is_some() { menus.len() - 1 } else { 0 }..];
-            let button_x = |i: usize| rect.right() - 52.0 - (menus.len() - 1 - i) as f32 * 64.0;
+            let button_x = |i: usize| crect.right() - 52.0 - (menus.len() - 1 - i) as f32 * 64.0;
             for (i, &(m, glyph, label)) in menus.iter().enumerate() {
                 let bx = button_x(i);
                 let b = icon(ui, pos2(bx, y), glyph, label);
@@ -536,7 +567,7 @@ impl App {
 
             if let Some((i, &(m, _, title))) = menus.iter().enumerate().find(|(_, x)| Some(x.0) == p.menu) {
                 // Right edge sits 150 px past its button's center, clamped inside the window.
-                let right = (button_x(i) + 150.0).min(rect.right() - 16.0);
+                let right = (button_x(i) + 150.0).min(crect.right() - 16.0);
                 egui::Area::new(ui.scope_id().with(("menu", title))).order(egui::Order::Foreground).pivot(egui::Align2::RIGHT_BOTTOM).fixed_pos(pos2(right, y - 70.0)).show(&ctx, |ui| {
                     egui::Frame::new().fill(surface(245)).stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(18))).corner_radius(12).inner_margin(egui::Margin::symmetric(12, 14)).show(ui, |ui| {
                         ui.style_mut().visuals = ui.ctx().style_of(egui::Theme::Dark).visuals.clone();
@@ -813,13 +844,13 @@ impl App {
         // Up next: in an episode's last 30 s, a card slides in from the right to play the next one.
         if let Some((series, label, img)) = up_next {
             // Needs a duration over 60 s so a short or still-loading stream doesn't show the card at once.
-            let open = !p.next_dismissed && !p.looping() && rect.width() >= 362.0 && st.dur > 60.0 && st.dur - st.pos <= 30.0;
+            let open = !p.next_dismissed && !p.looping() && crect.width() >= 362.0 && st.dur > 60.0 && st.dur - st.pos <= 30.0;
             let t = ctx.animate_bool_with_time(ui.scope_id().with("up_next"), open, 0.4);
             card_shown = t > 0.0;
             if t > 0.0 {
                 let ease = 1.0 - (1.0 - t).powi(3);
-                let size = vec2(480.0f32.min(rect.width() - 64.0).max(330.0), 160.0);
-                let card = egui::Rect::from_min_size(pos2(rect.right() - (size.x + 32.0) * ease, rect.bottom() - 130.0 - size.y), size);
+                let size = vec2(480.0f32.min(crect.width() - 64.0).max(330.0), 160.0);
+                let card = egui::Rect::from_min_size(pos2(crect.right() - (size.x + 32.0) * ease, rect.bottom() - 130.0 - size.y), size);
                 let paint = ui.painter().clone();
                 // Swallows clicks on the card so they don't pause the video; the buttons, registered later, win.
                 let _ = ui.interact(card, ui.scope_id().with("up_next_card"), Sense::CLICK);
@@ -874,11 +905,11 @@ impl App {
         }
         let spans = p.skips.iter().copied().chain(chapter_skips(&st.chapters, st.dur)).chain(p.db_skips.iter().flatten().copied());
         if let Some(sk) = spans.filter(|s| !(has_next && s.kind == SkipKind::Credits && (card_shown || p.next_dismissed || p.looping())) && p.skip_done != Some(s.end)).find(|s| s.start <= st.pos && st.pos < s.end)
-            && rect.width() >= 250.0
+            && crect.width() >= 250.0
         {
             let to_next = has_next && sk.kind == SkipKind::Credits;
             let label = if to_next { "Next episode" } else { sk.kind.label() };
-            let r = egui::Rect::from_min_size(pos2(rect.right() - 32.0 - 200.0, rect.bottom() - 130.0 - 50.0), vec2(200.0, 50.0));
+            let r = egui::Rect::from_min_size(pos2(crect.right() - 32.0 - 200.0, rect.bottom() - 130.0 - 50.0), vec2(200.0, 50.0));
             let paint = ui.painter().clone();
             let resp = ui.interact(r, ui.scope_id().with("skip"), Sense::CLICK).on_hover_cursor(egui::CursorIcon::PointingHand);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
@@ -1000,6 +1031,7 @@ impl App {
             if fs {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             }
+            ctx.data_mut(|d| d.remove::<bool>(rot_id));
             self.stop_player();
         } else if next {
             self.play_next(&ctx);

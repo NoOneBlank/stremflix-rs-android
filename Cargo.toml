@@ -55,6 +55,7 @@ keepawake = "0.6"
 android-activity = { version = "0.6", features = ["native-activity"] }
 webpki-root-certs = "1"
 jni = "0.21"
+ndk-context = "0.1"
 
 [[example]]
 name = "stremflix"
