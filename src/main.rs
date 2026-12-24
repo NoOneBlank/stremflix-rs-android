@@ -2799,6 +2799,8 @@ fn android_main(app: android_activity::AndroidApp) {
         unsafe {
             std::env::set_var("STREMFLIX_RS_DATA", dir);
             std::env::set_var("STREMFLIX_RS_API", "off");
+            // The torrent engine finds its cache folder through HOME, which Android doesn't set.
+            std::env::set_var("HOME", app.internal_data_path().unwrap_or_default());
         }
     }
     let _ = ANDROID.set(app);

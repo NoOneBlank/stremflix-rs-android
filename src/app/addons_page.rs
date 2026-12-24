@@ -146,7 +146,7 @@ impl App {
             if self.addon_details.as_ref() == Some(url) {
                 Self::ui_addon_details(ui, m);
             }
-            if let Some(link) = stremflix_rs::addon::install_link(url) {
+            if cfg!(not(target_os = "android")) && let Some(link) = stremflix_rs::addon::install_link(url) {
                 ui.collapsing("Install on phone (QR)", |ui| qr_ui(ui, &link));
             }
             if let Some((old, pasted)) = self.configuring.as_mut().filter(|(o, _)| o == url)
