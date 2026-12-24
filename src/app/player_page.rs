@@ -252,6 +252,9 @@ impl App {
             }
         }
         let st = p.player.state.clone();
+        if cfg!(target_os = "android") && !st.paused {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
         if let Some(tv) = tv {
             let note = match () {
                 _ if !p.on_tv => "Connecting…",

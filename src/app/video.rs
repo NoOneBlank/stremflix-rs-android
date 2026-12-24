@@ -46,7 +46,7 @@ impl VideoSurface {
             // egui leaves scissor/blend enabled; mpv draws assuming they are off.
             gl.disable(glow::SCISSOR_TEST);
             gl.disable(glow::BLEND);
-            player.render(self.fbo.0.get(), size, resized);
+            player.render(self.fbo.0.get(), size, resized || cfg!(target_os = "android"));
             // Undo the GL state mpv leaves behind that egui's painter assumes is default.
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.active_texture(glow::TEXTURE0);
