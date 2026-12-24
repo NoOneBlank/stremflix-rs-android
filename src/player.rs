@@ -982,6 +982,11 @@ impl Player {
         if gl_renderer(&p.gl_proc).is_some_and(|r| is_software_renderer(&r)) {
             opts.push(("gpu-dumb-mode".into(), "yes".into()));
         }
+        // Android: use audio outputs that need no Java setup, and decode in software for now.
+        if cfg!(target_os = "android") {
+            opts.push(("ao".into(), "aaudio,opensles".into()));
+            opts.push(("hwdec".into(), "no".into()));
+        }
         opts.extend(parse_args(&std::env::var("STREMFLIX_RS_MPV_ARGS").unwrap_or_default()));
         init_mpv(mpv, &opts)?;
         let mut init = GlInitParams { get_proc_address: gl_proc_address, ctx: &*p.gl_proc as *const GlProc as *mut c_void };
