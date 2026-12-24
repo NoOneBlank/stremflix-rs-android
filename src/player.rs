@@ -987,6 +987,8 @@ impl Player {
             opts.push(("ao".into(), "aaudio,opensles".into()));
             opts.push(("hwdec".into(), "no".into()));
             opts.push(("framedrop".into(), "decoder+vo".into()));
+            opts.push(("hr-seek".into(), "no".into()));
+            opts.push(("video-sync".into(), "audio".into()));
         }
         opts.extend(parse_args(&std::env::var("STREMFLIX_RS_MPV_ARGS").unwrap_or_default()));
         init_mpv(mpv, &opts)?;
@@ -1045,8 +1047,13 @@ impl Player {
     /// Seeks to `to` seconds, or by `to` if `relative`. mpv runs a seek only after the stream read in
     /// flight returns, and a torrent read waits for its piece, so while the file is still opening,
     /// buffering or seeking, this reopens it at the target instead: that cancels the stalled read.
+    /// On Android, always issue a keyframe seek once loaded to avoid software-decoder stalls from `reopen`.
     pub fn seek(&mut self, to: f64, relative: bool) -> Result<()> {
-        if self.loaded && !self.state.buffering && !self.state.seeking {
+        let mut t = if relative { self.state.pos + to } else { to }.max(0.0);
+        if self.state.dur > 0.0 {
+            t = t.min(self.state.dur);
+        }
+        if self.loaded && (cfg!(target_os = "android") || (!self.state.buffering && !self.state.seeking)) {
             // Android decodes in software: jump to a keyframe so the picture needn't catch up.
             let mode = match (relative, cfg!(target_os = "android")) {
                 (true, false) => "relative+exact",
@@ -1054,11 +1061,8 @@ impl Player {
                 (true, true) => "relative+keyframes",
                 (false, true) => "absolute+keyframes",
             };
+            self.state.pos = t;
             return self.command(&["seek", &format!("{to:.1}"), mode]);
-        }
-        let mut t = if relative { self.state.pos + to } else { to }.max(0.0);
-        if self.state.dur > 0.0 {
-            t = t.min(self.state.dur);
         }
         self.reopen(t)
     }
@@ -1068,6 +1072,8 @@ impl Player {
         self.command(&["set", "start", &format!("{t:.1}")])?;
         self.command(&["loadfile", &self.source, "replace"])?;
         self.loaded = false;
+        self.state.buffering = false;
+        self.state.seeking = false;
         // Shown at once, and the base for further skips before the reopened file reports its position.
         self.state.pos = t;
         Ok(())
