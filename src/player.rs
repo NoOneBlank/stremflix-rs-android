@@ -986,9 +986,8 @@ impl Player {
         if cfg!(target_os = "android") {
             opts.push(("ao".into(), "aaudio,opensles".into()));
             opts.push(("hwdec".into(), "no".into()));
-            opts.push(("framedrop".into(), "decoder+vo".into()));
-            opts.push(("hr-seek".into(), "no".into()));
-            opts.push(("video-sync".into(), "audio".into()));
+            opts.push(("framedrop".into(), "vo".into()));
+            opts.push(("video-sync".into(), "desync".into()));
         }
         opts.extend(parse_args(&std::env::var("STREMFLIX_RS_MPV_ARGS").unwrap_or_default()));
         init_mpv(mpv, &opts)?;
@@ -1061,7 +1060,6 @@ impl Player {
                 (true, true) => "relative+keyframes",
                 (false, true) => "absolute+keyframes",
             };
-            self.state.pos = t;
             return self.command(&["seek", &format!("{to:.1}"), mode]);
         }
         self.reopen(t)
