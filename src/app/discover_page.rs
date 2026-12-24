@@ -98,20 +98,31 @@ impl App {
             }
             Some(items) => {
                 let mut near_end = false;
-                ui.horizontal_wrapped(|ui| {
-                    for (i, m) in items.iter().enumerate() {
-                        let (r, rect) = card(ui, CARD, &m.name);
-                        // About a row of cards before the end, so the next page is on its way when the grid runs out.
-                        near_end |= i + 6 >= items.len() && ui.is_rect_visible(r.rect);
-                        self.paint_poster(ui, &r, rect, &m.poster, &m.name, &mut want);
-                        meta_caption(ui, &r, rect, m);
-                        if card_play(ui, &r, rect, &m.name) {
-                            quick = Some(m.clone());
-                        }
-                        if r.on_hover_text(card_tip(m)).clicked() {
-                            open = Some(m.clone());
-                        }
-                    }
+                // On a phone, split the width left over after the last column between both sides.
+                let (slot, gap, avail) = (CARD.x * GROW, ui.spacing().item_spacing.x, ui.available_width());
+                let cols = ((avail + gap) / (slot + gap)).floor().max(1.0);
+                let used = cols * (slot + gap) - gap;
+                let (pad, width) = if cfg!(target_os = "android") { (((avail - used) / 2.0).max(0.0), used + 0.5) } else { (0.0, avail) };
+                ui.horizontal(|ui| {
+                    ui.add_space(pad);
+                    ui.vertical(|ui| {
+                        ui.set_max_width(width);
+                        ui.horizontal_wrapped(|ui| {
+                            for (i, m) in items.iter().enumerate() {
+                                let (r, rect) = card(ui, CARD, &m.name);
+                                // About a row of cards before the end, so the next page is on its way when the grid runs out.
+                                near_end |= i + 6 >= items.len() && ui.is_rect_visible(r.rect);
+                                self.paint_poster(ui, &r, rect, &m.poster, &m.name, &mut want);
+                                meta_caption(ui, &r, rect, m);
+                                if card_play(ui, &r, rect, &m.name) {
+                                    quick = Some(m.clone());
+                                }
+                                if r.on_hover_text(card_tip(m)).clicked() {
+                                    open = Some(m.clone());
+                                }
+                            }
+                        });
+                    });
                 });
                 if self.discover.page.loading_more {
                     ui.spinner();
