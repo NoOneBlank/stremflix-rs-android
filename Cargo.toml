@@ -104,6 +104,11 @@ test-addon = { path = "test-addon" }
 # smaller debug info: faster linking and smaller target dir; backtraces keep file:line (CARGO_PROFILE_DEV_DEBUG=true for a debugger)
 [profile.dev]
 debug = "line-tables-only"
+# The APK is built with this profile, and unoptimized code is far too slow on a phone.
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
 
 # Measured: binary 52.0 -> 42.8 MB, UI build time per frame about 9% lower, for a slower release build.
 [profile.release]
