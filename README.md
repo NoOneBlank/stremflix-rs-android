@@ -1,211 +1,47 @@
-<div align="center">
-<img src="assets/icon.png" width="64" height="64" alt="">
+# Stremflix for Android (unofficial)
 
-# Stremflix-rs
-![Home page with a hero title and a row of film posters](assets/screenshot.png)
+An unofficial Android port of [stremflix-rs](https://github.com/theoneand33/stremflix-rs) by theoneand33, a Rust client for Stremio addons. This port is not affiliated with the original developer or with Stremio.
 
-<small> Screenshot titles are the Blender Foundation's open movies (CC BY 3.0 and 4.0), resized: Big Buck Bunny, Sintel, Tears of Steel, Elephants Dream, Cosmos Laundromat. </small>
+> **Status: early test build.** Expect bugs. It's made for phones; Android TV isn't supported yet.
 
-</div>
+## What's different from the desktop app
 
-A Rust desktop client for [Stremio addons](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/protocol.md). Install addons by manifest URL, browse and search their catalogs, and play their HTTP and torrent streams or local video files. Playback progress is saved in SQLite.
-
-The client ships with no content sources; you install every addon yourself. Design: [ARCHITECTURE.md](ARCHITECTURE.md) (egui, libmpv, librqbit). Planned work: [TODO.md](TODO.md).
+- Touch scrolling and Android back button
+- Layout adjusted for phone screens
+- Paste button for addon URLs
+- Search suggestions while typing
+- Built-in video playback with libmpv
 
 ## Install
 
-Download a build from GitHub Releases (`stremflix-rs-<tag>-<target>`, or `stremflix-rs-setup.exe`):
+1. Download `stremflix.apk` from the [Releases](../../releases) page.
+2. Open it on your phone and allow installing from that source.
 
-| Target | Archive |
-|---|---|
-| `linux-x86_64`, `linux-arm64` | `.AppImage` (bundles libmpv), `.tar.gz` (needs system libmpv) |
-| `macos-arm64`, `macos-x86_64` | `.tar.gz` with `Stremflix-rs.app` |
-| `windows-x86_64` | `stremflix-rs-setup.exe` (installer), `.zip` (portable); both include `libmpv-2.dll` |
+Needs a 64-bit (arm64) phone with Android 8.0 or newer.
 
-The Windows installer needs no admin rights: it installs for the current user in `%LOCALAPPDATA%\Programs\Stremflix-rs`. Uninstalling keeps your data in `%APPDATA%\stremflix-rs`. The builds are unsigned, so SmartScreen may warn on first run.
+When updating, uninstall the old version first. This removes your settings and library stored in the app.
 
-A nightly build runs every 3 hours when `main` has new commits; tagged releases are cut manually. Release builds check their channel on startup and offer to install a newer build in place (it runs after a restart).
+## Known limitations
 
-## Build from source
+- Video is decoded in software, so high-resolution files may stutter.
+- The status bar is hidden throughout the app.
+- Paste only works for the addon URL box.
+- The mini player and separate player window are turned off on Android.
+- This is a debug build. Think twice before signing in to an account you care about.
 
-Requirements:
+## Using it
 
-- Rust 1.95+ (edition 2024)
-- libmpv at runtime and for `cargo test` (`pacman -S mpv`, `apt install libmpv2`). On Windows, put `libmpv-2.dll` next to the exe or on `PATH`.
-- Optional: `yt-dlp` on `PATH` for YouTube (`ytId`) streams and trailers, `ffmpeg` for demo media
+The app includes no content. You choose which addons to install, and you're responsible for only streaming what you have the right to watch. Torrent streams show your IP address to other people sharing the file.
 
-```sh
-cargo build                     # app (stremflix-rs) and test-addon
-cargo run --bin stremflix-rs
-cargo test
-```
+## Building
 
-| Variable | Purpose |
-|---|---|
-| `STREMFLIX_RS_DATA` | Data directory for the DB and torrents. Default: `$XDG_DATA_HOME/stremflix-rs` (`~/.local/share/stremflix-rs`), or `%APPDATA%\stremflix-rs` on Windows |
-| `STREMFLIX_RS_MPV_ARGS` | Extra mpv options, e.g. `--ao=null` for headless runs |
-| `STREMFLIX_RS_IPC` | mpv IPC endpoint. Default: `$TMPDIR/stremflix-rs-mpv.sock`, or `\\.\pipe\stremflix-rs-mpv` on Windows; with `STREMFLIX_RS_DATA` set, `<data>/mpv.sock` (pipe `stremflix-rs-mpv-<data path, non-alphanumerics hex-escaped>`) |
-| `STREMFLIX_RS_NO_DHT` | Disable the BitTorrent DHT (offline/CI) |
-| `STREMFLIX_RS_API` | Address of the [local API](API.md) for other apps. Default: `127.0.0.1:11471`; `off` disables it |
-| `STREMFLIX_RS_STREMIO_API` | Base URL of the Stremio account API, for testing against a local server. Default: `https://api.strem.io/api/` |
+GitHub Actions builds the APK on every push, using [`.github/workflows/android.yml`](.github/workflows/android.yml). Download it from the run's **Artifacts**.
 
-## Usage
+## Credits and license
 
-### Addons and search
+- Original app: [theoneand33/stremflix-rs](https://github.com/theoneand33/stremflix-rs)
+- Video libraries (libmpv and FFmpeg) from [mpv-android](https://github.com/mpv-android/mpv-android)
 
-Addons lists installed addons in priority order; Up/Down reorder them, and the stream list and Home rows follow. The All/Movies/Shows switch orders metadata, streams, and subtitles per type; catalog rows and search keep the global order. Each addon shows whether it is reachable, timed out, or unreachable. Details shows an addon's id, types, resources, and catalogs. Streams are grouped by addon. `externalUrl` streams open in the browser; `ytId` streams play through yt-dlp, as do the trailer buttons on a title's detail page (from `trailerStreams` or legacy `trailers`).
+Licensed under GPL-3.0, the same as the original. See [LICENSE](LICENSE).
 
-The header holds the Home, Discover and Library tabs; Addons and Settings are in the profile menu (the round avatar at the right). Settings → Customize navigation hides Discover, Library, or the Library page's Calendar. The search button, `/` or Ctrl+F opens the search palette, which lists recent searches; press Enter there to open a results page with one row for each catalog that supports the `search` extra. Rows fill in as addons reply. Esc closes the palette; Esc or the mouse's back button leaves a title or results page. Errors and notices show as cards in the bottom-right corner (top right, under the top bar, during playback).
-
-### Library and Home rows
-
-Select in the Library tab turns the saved titles into checkboxes. Pick some, or Select all for every title the filters show, then add them to a list, take them out of the open list, or remove them from the library. Titles stay picked when a filter hides them; the count says how many. Done leaves selection.
-
-Settings → Customize Home moves, hides, and renames the catalog rows on Home for the current profile. Saving an empty name, or Reset, restores the original title.
-
-### Playing
-
-Hover a poster and press its play button. Continue Watching resumes the saved stream. At 90% of a series episode, the next unwatched episode takes its place and starts from the beginning unless it already has saved progress. Clicking elsewhere on a poster opens the stream picker. The × in a Continue Watching card's corner removes it from the row.
-
-For series, pick a season and episode. ⏭ in the player opens the next episode. If the current stream has a `bingeGroup`, the next episode autoplays a stream from the same group (toggle in Settings); otherwise the app plays the only stream or shows the picker.
-
-### Player controls
-
-| Key | Action |
-|---|---|
-| Space, K, click | Pause |
-| ←/→, Shift+←/→ | Skip 10 s / 30 s (Settings) |
-| ↑/↓, wheel, M | Volume, mute |
-| I | Playback stats (codec, dropped frames, buffer; peers and speed for torrents) |
-| ,/. | Step one frame back / forward (pauses) |
-| S | Save the current frame, without subtitles, to `screenshots` in the data directory |
-| F, double-click | Full screen |
-| Tab, Shift+Tab | Go through the controls; Enter presses the focused one, ←/→/↑/↓ turn a focused slider |
-| Esc | Leave the focused control / leave full screen / back |
-
-Hovering or dragging the seek bar shows a preview frame of that moment (not for YouTube). For a torrent, parts not downloaded yet show a placeholder; rest the pointer there and the frame is fetched when playback has at least 10 s buffered. A Skip button appears over intros, recaps, and credits; over a series episode's credits it plays the next episode instead. Spans come from the addon, chapter names, or TheIntroDB (looked up by IMDb id; a Settings switch turns it off, since it sends what you watch). The player menu has a sleep timer (15, 30, 60, or 90 min) that pauses playback, and Settings can pause playback while the window is minimized. Settings can also hide subtitles while the audio is in the same language (off by default): they return when you switch to audio in another language, picking the track in the Subtitles panel shows them anyway, and subtitles marked as forced always show. The bottom-right buttons open the Audio, Subtitles, Playback, and Cast panels. Playback sets speed, repeat file, an A-B loop (set A and B at the current position), brightness and contrast (kept for later videos), hardware decoding, and can hand the stream to an external player (command set in Settings; quote paths with spaces). For torrents, stay on the player screen while the external player streams: going back stops the torrent.
-
-The mini player button (top right) moves the video to a small window that stays on top while you browse. Drag it to move it and its bottom-right corner to resize it; double-click, F or Esc goes back to the full player. A tiling Wayland compositor decides where it goes, and Wayland has no way to ask for a window on top.
-
-Settings → Player → Play in a separate window opens every video in its own window, so the main one stays free. It moves on to the next episode by itself, whatever the main window shows. Closing it stops playback.
-
-The Audio panel also has:
-
-- **Even out loud and quiet scenes** and **Boost** (+3, +6 or +12 dB, with a limiter against clipping). They don't apply to passed-through sound or on a TV.
-- **Output device**: where the sound plays. If the device is gone, the sound goes to the system's default.
-
-Settings → Player also sets, from the next video on:
-
-- **Buffer size** and **Read ahead**: how much of a stream to load ahead of playback, in memory (default: one minute, up to 150 MB; a buffer size you pick is filled unless you also pick a read-ahead). 32 MB of what was played is kept for seeking back.
-- **Audio passthrough**: sends AC3, DTS and E-AC3 undecoded to a soundbar or receiver. Pick the choice without E-AC3 for an optical cable. The app's volume and mute don't affect passed-through sound, and it may stutter at speeds other than 1x.
-- **Video shaders**: your own mpv GLSL shader files (CRT effects, upscalers), run in the order listed. None are included, and they don't run on a software OpenGL renderer.
-
-### Casting to a TV
-
-The cast button in the player lists the Chromecast and DLNA TVs on your network. Pick one and playback moves there from the current position; the player page becomes its remote (pause, seek, volume, skip, next episode), and progress is saved as usual. Stop casting returns to the window, paused where the TV was. The next episode plays on the same TV; leaving the player stops it.
-
-The TV downloads from this computer, so keep the app running, and allow incoming connections if a firewall asks. Things that don't work:
-
-- Files are sent as they are. Chromecasts officially play MP4 and WebM with H.264, VP8/VP9 or, on newer models, HEVC; MKV files and AC3 or DTS sound depend on the device.
-- Only separate subtitle files (SRT, WebVTT) are sent, the one selected when casting starts. Subtitles inside the video, the choice of audio track, and playback speed are not.
-- YouTube, DASH, and HLS streams that need special headers or your proxy can't be cast. The TV opens other HLS streams itself, without this computer.
-
-### Torrents
-
-A torrent with several videos, like a season pack, asks which file to play. Tick files there to download them instead; only the ticked ones, or the one playing, are fetched. A `.torrent` file plays its largest video without asking.
-
-Settings → Torrents → Listen port lets peers connect to you, and can have the router forward the port (UPnP, NAT-PMP). It is off by default and not used with a SOCKS5 proxy. Changes need a restart once a torrent has played.
-
-Play a magnet or `.torrent` from Library → Torrent, drop a `.torrent` (or a video or audio file) on the window, or paste a magnet with no text field focused (dragging magnet links doesn't work). Settings sets the torrent folder, a cache size, a connection profile (Soft 40 / Default 128 / Fast 300 peers), and download/upload speed limits. With no cache (the default), a torrent's files are deleted when playback stops. Finished torrents keep seeding after playback until a ratio or time limit is reached (both Off by default: stop at once). Settings lists torrents with a Delete button.
-
-### `stremio://` links
-
-The app takes a `stremio://` link as its first argument; a running instance receives it and comes to the front.
-
-- `stremio://<host>/…/manifest.json` opens Addons with the URL filled in (https, or http for localhost). Confirm with Install.
-- `stremio:///detail/<type>/<id>[/<episode id>]` opens the title, or the episode's stream picker.
-
-```sh
-stremflix-rs 'stremio:///detail/movie/tt0111161'
-```
-
-The same argument can be a magnet link, a `.torrent` path, or a local media file path: it plays in the running window (or a new one). `--help` prints usage; unknown flags exit with status 2. Use `--` before a file name that starts with `-`. Local media files open from the command line only (Finder file-open and non-UTF8 paths are not supported yet).
-
-Scheme registration: the Linux AppImage declares it (installed by AppImageLauncher or appimaged); macOS picks it up once `Stremflix-rs.app` is in Applications or opened; Windows registers it per user at start unless another app (e.g. Stremio) owns it.
-
-### Settings and recovery
-
-Settings → Profile creates and picks household profiles; the choice takes effect at the next launch. Each profile has its own addons, library, progress, settings, and downloads, in `<data>/profiles/<name>` (the Default profile is the data folder itself). A child-safe PIN locks the current profile: the Addons page, every other setting, and addons whose manifest flags them `adult` are hidden (addons installed by an older version are checked again on locking and stay hidden if that fetch fails), no addon can be added, and the profile can't be switched until the PIN is entered in Settings. The lock doesn't rate titles (addons don't supply ratings), reads the `adult` flag from the manifest as last installed or updated (an addon that adds the flag later stays visible until it is updated), doesn't hide titles already in that profile's library or history (lock a profile made for the child, not one you watched in), doesn't block magnets or local files, doesn't limit PIN guesses (pick a long PIN), and doesn't stop someone who can edit the data folder.
-
-Settings → Appearance → Language sets the language of the app: English, Deutsch, Español, Français or Português (Brasil). By default it follows the system. Technical error messages stay English.
-
-The app reopens on the tab you last used. Settings sets the HTTP User-Agent. If the last run did not exit cleanly, the next launch shows a notice. Startup also checks the database and reports corruption; neither blocks startup.
-
-### Import from Stremio
-
-Addons → Import from Stremio copies addons, library titles (saved titles), watched titles (Watch It Again), and progress (Continue Watching) from a local Stremio install. It reads a temp copy and never changes Stremio's files. Re-importing keeps newer local progress. Leave the path empty to auto-detect:
-
-| OS | Location (format) |
-|---|---|
-| Linux | `~/.var/app/com.stremio.Stremio`, `~/.local/share/*stremio*` (WebKit SQLite) |
-| macOS | `~/Library/WebKit/*stremio*`, `~/Library/Application Support/*stremio*` (WebKit SQLite / Chromium LevelDB) |
-| Windows | `*stremio*` folders in `%APPDATA%`, `%LOCALAPPDATA%`, `%LOCALAPPDATA%\Programs` (Chromium LevelDB) |
-
-Only the Linux Flatpak (Stremio 5) is tested against a real install; fixtures cover the rest. `cargo test --test stremio_import -- --ignored --nocapture` reads this machine's Stremio into a temp DB.
-
-### Stremio account
-
-Settings → Stremio account signs in to api.strem.io and keeps addons, library (saved titles), watched marks and resume points in sync with it, like Stremio's own apps. A sync uploads what changed here, then downloads the rest. It runs at startup, a few seconds after a change, every 5 minutes while playing and when playback ends, before quitting, and with Sync now.
-
-Where both sides changed the same title, the newer change wins, including removals. Addons added or removed on either side are added or removed on the other, in the order changed last; Stremio's protected addons can be removed here but stay on the account. Signing in merges both sides: what you removed here before that stays hidden here and is not removed from the account.
-
-The account doesn't hold streams, so a resume point from another device asks for a stream first (its play button picks one) and then starts at the saved position. Watched episodes are merged when the series' episode list loads. The auth key is stored in the local DB (owner-only on Linux and macOS); Sign out clears it there and tries to sign the key out on the server.
-
-## Comparison with Stremio
-
-Stremflix-rs against the official Stremio desktop app (Flathub `com.stremio.Stremio` 1.2.2), each launched 10 times on Linux with an i7-10700KF, 32 GB RAM, a GeForce GTX 1070 Ti (driver 580.196.07), and a 1920x1080 Wayland desktop (both apps ran through XWayland). Stremflix-rs was a release build of commit `9308832` with a fresh data directory. Stremio was signed out. Values are medians.
-
-| | Stremflix-rs | Stremio | Difference |
-|---|---|---|---|
-| Time to first visible window | 0.08 s | 0.58 s | 7x faster |
-| Memory 15 s after launch, RSS | 136 MB | 1229 MB | 9x less |
-| Memory 15 s after launch, PSS | 86 MB | 1018 MB | 12x less |
-| Processes | 1 | 8 | 8x fewer |
-| CPU time in the first 15 s | 0.2 s | 4.5 s | 26x less |
-| On disk | 42 MB binary (plus libmpv) | 134 MB Flatpak app (plus runtime) | 3x smaller |
-
-Memory sums every process the app started. PSS splits shared pages between the processes that map them, so it is the fairer figure for Stremio's multi-process layout. "First visible window" is when a new window larger than 300x300 pixels is mapped, not when the first frame is painted, so it understates the time to a usable UI for both apps. Stremio loads its interface from the web, so its numbers also depend on the network. Stremio does more than this client: it bundles a streaming server and a full web UI. Nothing here measures playback, scrolling, search latency, or GPU load.
-
-## End-to-end demo
-
-```sh
-./scripts/make-fixtures.sh   # writes demo-media/ (ffmpeg test pattern + 440 Hz tone)
-cargo run -p test-addon -- --port 7070 --media-dir demo-media/addon --seed   # serves HTTP and seeds a torrent; prints the magnet
-STREMFLIX_RS_DATA=/tmp/stremflix-rs-demo STREMFLIX_RS_NO_DHT=1 cargo run --bin stremflix-rs
-```
-
-1. Addons (in the profile menu): install `http://127.0.0.1:7070/manifest.json`.
-2. Home: open Test Pattern in the Test Addon - Test Movies row and play the HTTP stream (subtitle loads), then the torrent stream. Or paste the printed magnet into Library → Torrent.
-3. Library: add the absolute path of `demo-media/library` and play test-pattern-local.
-4. Close and restart with the same command: Continue Watching resumes at the saved position.
-5. Casting without a TV: `cargo test --test cast -- --ignored --nocapture serve_fakes` puts a fake Chromecast and a fake DLNA TV on your network and prints what they are told.
-
-Query player state while it runs: `printf '{"command":["get_property","time-pos"]}\n' | socat - /tmp/stremflix-rs-mpv.sock`. With `STREMFLIX_RS_DATA` set, use `<data>/mpv.sock`.
-
-Other apps can drive the window through the [local API](API.md): `curl 'http://127.0.0.1:11471/api/search?q=test'`, then `curl -X POST 'http://127.0.0.1:11471/api/play?type=movie&id=<id>'`.
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=theoneand33%2Fstremflix-rs&type=date&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=theoneand33/stremflix-rs&type=date&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=theoneand33/stremflix-rs&type=date&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=theoneand33/stremflix-rs&type=date&legend=bottom-right" />
- </picture>
-</a>
-
-## Legal
-
-No hardcoded addons, catalogs, trackers, or other content sources, and no DRM circumvention. Demo media is generated by `ffmpeg testsrc2`. Install only addons and play only content you have the rights to.
-
-Stremflix-rs is an independent, community-developed project. It is not affiliated with, authorized, maintained, sponsored, or endorsed by SmartCode Ltd (the creators of the official Stremio application).
+The Android changes were written with help from AI assistants and are only lightly tested.
