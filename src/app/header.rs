@@ -117,7 +117,7 @@ impl App {
         if typed != last {
             ctx.data_mut(|d| d.insert_temp(id, (typed.clone(), now)));
             ctx.request_repaint_after(std::time::Duration::from_millis(600));
-        } else if typed.chars().count() >= 3 && self.search_page.as_ref().is_none_or(|p| p.query != typed) {
+        } else if typed.chars().count() >= 3 && self.suggest_page.as_ref().is_none_or(|p| p.query != typed) {
             if now - since >= 0.5 {
                 self.run_search(ctx, false);
             } else {
@@ -150,7 +150,7 @@ impl App {
                 if !self.search.trim().is_empty() {
                     ui.vertical_centered(|ui| {
                         ui.add_space(18.0);
-                        let found: Vec<_> = self.search_page.iter().filter(|p| p.query == self.search.trim()).flat_map(|p| &p.rows).flat_map(|r| r.page.items.iter().flatten().take(3).map(|m| (kind_label(&r.src.1), m))).take(6).collect();
+                        let found: Vec<_> = self.suggest_page.iter().filter(|p| p.query == self.search.trim()).flat_map(|p| &p.rows).flat_map(|r| r.page.items.iter().flatten().take(3).map(|m| (kind_label(&r.src.1), m))).take(6).collect();
                         if found.is_empty() {
                             muted(ui, "Keep typing, or press Enter to search");
                         }

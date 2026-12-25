@@ -358,6 +358,8 @@ struct App {
     rows: Vec<Row>,
     /// Set while the search results page is up (it lives on Home, under any open title).
     search_page: Option<SearchPage>,
+    /// Results for the search box while typing; the page behind stays as it was.
+    suggest_page: Option<SearchPage>,
     discover: Discover,
     selected: Option<(MetaPreview, Vec<Stream>, Subs)>,
     /// Episodes of the selected series (in `sort_episodes` order), the season shown,
@@ -686,6 +688,7 @@ impl App {
             browse: None,
             rows: Vec::new(),
             search_page: None,
+            suggest_page: None,
             discover: Discover::default(),
             selected: None,
             episodes: Vec::new(),
@@ -835,7 +838,8 @@ impl App {
             }
             Msg::Search(query, src, res) => {
                 // Ignore replies for a search that was replaced or closed since the request.
-                let Some(page) = self.search_page.as_mut().filter(|p| p.query == query) else { return };
+                let waiting = |p: &&mut SearchPage| p.query == query && p.rows.iter().any(|r| r.src == src && r.page.items.is_none());
+                let Some(page) = [self.search_page.as_mut(), self.suggest_page.as_mut()].into_iter().flatten().find(waiting) else { return };
                 let Some(row) = page.rows.iter_mut().find(|r| r.src == src && r.page.items.is_none()) else { return };
                 row.page.first(res.unwrap_or_else(|e| {
                     page.failed.push(e);
