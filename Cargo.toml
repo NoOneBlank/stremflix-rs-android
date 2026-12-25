@@ -71,10 +71,13 @@ package = "io.github.stremflix.android"
 build_targets = ["aarch64-linux-android"]
 # libmpv and FFmpeg, fetched by the workflow
 runtime_libs = "libs"
+resources = "android-res"
 
 # No status bar, set once at launch so nothing resizes while a video opens.
 [package.metadata.android.application]
 theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+icon = "@mipmap/ic_launcher"
+label = "Stremflix"
 
 [package.metadata.android.sdk]
 min_sdk_version = 26
