@@ -23,8 +23,13 @@ jobs:
           unzip -j mpv.apk 'lib/arm64-v8a/*.so' -d libs/arm64-v8a
           rm -f libs/arm64-v8a/libplayer.so
       - name: Build the APK
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CARGO_APK_DEV_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export CARGO_APK_DEV_KEYSTORE="$RUNNER_TEMP/release.keystore"
           cargo apk build --example stremflix
       - uses: actions/upload-artifact@v7
         with:
