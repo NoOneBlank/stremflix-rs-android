@@ -68,6 +68,10 @@ build_targets = ["aarch64-linux-android"]
 # libmpv and FFmpeg, fetched by the workflow
 runtime_libs = "libs"
 
+# No status bar, set once at launch so nothing resizes while a video opens.
+[package.metadata.android.application]
+theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+
 [package.metadata.android.sdk]
 min_sdk_version = 26
 target_sdk_version = 34

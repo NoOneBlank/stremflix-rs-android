@@ -1436,9 +1436,8 @@ impl App {
 }
 
 impl eframe::App for App {
-    /// Android draws under the status bar: start the UI below it.
     #[cfg(target_os = "android")]
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         // The system back button does what Esc does.
         for e in &mut raw.events {
             if let egui::Event::Key { key, .. } = e {
@@ -1446,37 +1445,6 @@ impl eframe::App for App {
                     *key = egui::Key::Escape;
                 }
             }
-        }
-        static BAR: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
-        let px = *BAR.get_or_init(|| status_bar_height().unwrap_or(0));
-        // Hide the status bar in the player, but only once the rotation is over: doing both at once froze the app.
-        let id = egui::Id::new("player_fullscreen");
-        // (bar is hidden, when the wanted state last became different)
-        let (mut hidden, mut since): (bool, Option<std::time::Instant>) = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
-        let watching = self.player.is_some();
-        if watching == hidden {
-            since = None;
-        } else {
-            let waited = since.get_or_insert_with(std::time::Instant::now).elapsed();
-            let landscape = raw.screen_rect.is_some_and(|r| r.width() > r.height());
-            if waited >= std::time::Duration::from_secs(2) && (landscape || !watching) {
-                if let Some(app) = ANDROID.get() {
-                    let flag = android_activity::WindowManagerFlags::FULLSCREEN;
-                    let none = android_activity::WindowManagerFlags::empty();
-                    if watching {
-                        app.set_window_flags(flag, none);
-                    } else {
-                        app.set_window_flags(none, flag);
-                    }
-                }
-                (hidden, since) = (watching, None);
-            } else {
-                ctx.request_repaint_after(std::time::Duration::from_millis(250));
-            }
-        }
-        ctx.data_mut(|d| d.insert_temp(id, (hidden, since)));
-        if !hidden && let Some(r) = raw.screen_rect.as_mut() {
-            r.min.y += px as f32 / ctx.pixels_per_point();
         }
     }
 
@@ -2866,27 +2834,6 @@ fn clipboard_text() -> Option<String> {
 /// Phone screens are narrower than the desktop layout expects, so draw everything smaller.
 const PHONE_ZOOM: f32 = if cfg!(target_os = "android") { 0.7 } else { 1.0 };
 
-/// Height of Android's status bar in pixels.
-#[cfg(target_os = "android")]
-fn status_bar_height() -> Option<i32> {
-    use jni::objects::{JObject, JValue};
-    let app = ANDROID.get()?;
-    // SAFETY: android-activity keeps the VM and activity pointers valid while the app runs.
-    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
-    let mut env = vm.attach_current_thread().ok()?;
-    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
-    let mut read = || -> jni::errors::Result<i32> {
-        let res = env.call_method(&activity, "getResources", "()Landroid/content/res/Resources;", &[])?.l()?;
-        let (name, kind, pkg) = (env.new_string("status_bar_height")?, env.new_string("dimen")?, env.new_string("android")?);
-        let id = env.call_method(&res, "getIdentifier", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I", &[JValue::Object(&name), JValue::Object(&kind), JValue::Object(&pkg)])?.i()?;
-        env.call_method(&res, "getDimensionPixelSize", "(I)I", &[JValue::Int(id)])?.i()
-    };
-    let height = read();
-    if height.is_err() {
-        let _ = env.exception_clear();
-    }
-    height.ok()
-}
 
 /// Send the app to the background, as back on an Android app's first screen does.
 #[cfg(target_os = "android")]
