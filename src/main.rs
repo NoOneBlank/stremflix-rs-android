@@ -1449,18 +1449,33 @@ impl eframe::App for App {
         }
         static BAR: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
         let px = *BAR.get_or_init(|| status_bar_height().unwrap_or(0));
-        // While a video is open, hide the status bar and keep the screen on.
-        static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        // Hide the status bar in the player, but only once the rotation is over: doing both at once froze the app.
+        let id = egui::Id::new("player_fullscreen");
+        // (bar is hidden, when the wanted state last became different)
+        let (mut hidden, mut since): (bool, Option<std::time::Instant>) = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
         let watching = self.player.is_some();
-        if WATCHING.swap(watching, std::sync::atomic::Ordering::Relaxed) != watching
-            && let Some(app) = ANDROID.get()
-        {
-            use android_activity::WindowManagerFlags as Flags;
-            let flags = Flags::FULLSCREEN | Flags::KEEP_SCREEN_ON;
-            let (add, remove) = if watching { (flags, Flags::empty()) } else { (Flags::empty(), flags) };
-            app.set_window_flags(add, remove);
+        if watching == hidden {
+            since = None;
+        } else {
+            let waited = since.get_or_insert_with(std::time::Instant::now).elapsed();
+            let landscape = raw.screen_rect.is_some_and(|r| r.width() > r.height());
+            if waited >= std::time::Duration::from_secs(2) && (landscape || !watching) {
+                if let Some(app) = ANDROID.get() {
+                    let flag = android_activity::WindowManagerFlags::FULLSCREEN;
+                    let none = android_activity::WindowManagerFlags::empty();
+                    if watching {
+                        app.set_window_flags(flag, none);
+                    } else {
+                        app.set_window_flags(none, flag);
+                    }
+                }
+                (hidden, since) = (watching, None);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            }
         }
-        if !watching && let Some(r) = raw.screen_rect.as_mut() {
+        ctx.data_mut(|d| d.insert_temp(id, (hidden, since)));
+        if !hidden && let Some(r) = raw.screen_rect.as_mut() {
             r.min.y += px as f32 / ctx.pixels_per_point();
         }
     }
