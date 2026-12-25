@@ -299,7 +299,7 @@ impl App {
             && !self.episodes.is_empty()
         {
             ui.add_space(36.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let r = page_heading(ui, "Episodes");
                 if self.episode.is_none() && std::mem::take(&mut self.show_streams) {
                     scroll_below_header(ui, r.rect);
