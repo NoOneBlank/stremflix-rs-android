@@ -1449,7 +1449,18 @@ impl eframe::App for App {
         }
         static BAR: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
         let px = *BAR.get_or_init(|| status_bar_height().unwrap_or(0));
-        if let Some(r) = raw.screen_rect.as_mut() {
+        // While a video is open, hide the status bar and keep the screen on.
+        static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let watching = self.player.is_some();
+        if WATCHING.swap(watching, std::sync::atomic::Ordering::Relaxed) != watching
+            && let Some(app) = ANDROID.get()
+        {
+            use android_activity::WindowManagerFlags as Flags;
+            let flags = Flags::FULLSCREEN | Flags::KEEP_SCREEN_ON;
+            let (add, remove) = if watching { (flags, Flags::empty()) } else { (Flags::empty(), flags) };
+            app.set_window_flags(add, remove);
+        }
+        if !watching && let Some(r) = raw.screen_rect.as_mut() {
             r.min.y += px as f32 / ctx.pixels_per_point();
         }
     }
