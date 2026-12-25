@@ -881,6 +881,10 @@ impl App {
             Msg::Installed(..) if self.locked() => report(&mut self.error, tr("this profile is child-safe: unlock it in Settings to add addons")),
             Msg::Installed(url, m, replaces) => {
                 let saved = self.db.add_addon(&url, &m);
+                // Remembered, so that uninstalling a default addon is permanent.
+                if saved.is_ok() && DEFAULT_ADDONS.contains(&url.as_str()) {
+                    let _ = self.db.set_setting(&format!("default_addon:{url}"), "1");
+                }
                 if let Err(e) = &saved {
                     report(&mut self.error, format!("saving addon: {e:#}"));
                 }
@@ -1843,6 +1847,14 @@ fn main() -> eframe::Result {
         app.gl = cc.gl.clone();
         app.media = media_controls(cc, app.tx.clone());
         app.build_rows(&cc.egui_ctx);
+        // Android: install the basic addons once. A failed download is tried again at the next launch.
+        #[cfg(target_os = "android")]
+        for url in DEFAULT_ADDONS {
+            if app.db.setting(&format!("default_addon:{url}")).ok().flatten().is_none() && !app.addons.iter().any(|(u, _)| u == url) {
+                let client = app.client.clone();
+                app.spawn(&cc.egui_ctx, async move { Ok(Msg::Installed(url.to_string(), client.fetch_manifest(url).await?, None)) });
+            }
+        }
         app.fetch_recent_posters(&cc.egui_ctx);
         app.sync_account(&cc.egui_ctx, false);
         let client = app.client.clone();
@@ -3124,3 +3136,6 @@ fn leave_app() {
         let _ = env.exception_clear();
     }
 }
+
+/// Addons a fresh install on a phone starts with.
+const DEFAULT_ADDONS: [&str; 2] = ["https://v3-cinemeta.strem.io/manifest.json", "https://opensubtitles-v3.strem.io/manifest.json"];

@@ -260,11 +260,30 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(format!("{}  ·  {}", key.1, if subs.len() == 1 { tr("1 subtitle track").into() } else { trf!("{n} subtitle tracks", n = subs.len()) })).size(15.0).color(ui.visuals().weak_text_color())).truncate());
             });
             ui.add_space(8.0);
+            // Filters, kept while the app runs.
+            let filter_id = egui::Id::new("stream_filter");
+            let (mut resolution, mut picture): (usize, usize) = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+            if !streams.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, label) in RESOLUTIONS.iter().enumerate() {
+                        ui.selectable_value(&mut resolution, i, *label);
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for (i, label) in PICTURES.iter().enumerate() {
+                        ui.selectable_value(&mut picture, i, *label);
+                    }
+                });
+                ui.data_mut(|d| d.insert_temp(filter_id, (resolution, picture)));
+            }
+            let shown: Vec<_> = streams.iter().filter(|s| stream_matches(s, resolution, picture)).collect();
             if streams.is_empty() {
                 muted(ui, tr("No streams found."));
+            } else if shown.is_empty() {
+                muted(ui, "No streams match these filters.");
             }
-            for (i, s) in streams.iter().enumerate() {
-                if (i == 0 || streams[i - 1].addon != s.addon) && !s.addon.is_empty() {
+            for (i, s) in shown.iter().copied().enumerate() {
+                if (i == 0 || shown[i - 1].addon != s.addon) && !s.addon.is_empty() {
                     ui.add_space(8.0);
                     ui.label(RichText::new(&s.addon).size(17.0).family(bold()).color(ui.visuals().weak_text_color()));
                 }

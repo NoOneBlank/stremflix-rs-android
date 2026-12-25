@@ -215,3 +215,28 @@ mod tests {
         assert_eq!(only_source(&[s("https://x.example/a"), s("https://x.example/b")]), None);
     }
 }
+
+pub(crate) const RESOLUTIONS: [&str; 5] = ["All", "4K", "1080p", "720p", "480p"];
+pub(crate) const PICTURES: [&str; 4] = ["Any", "HDR", "HDR10+", "Dolby Vision"];
+
+/// Whether a stream's name and description mention the chosen resolution and picture format (indexes into the lists above).
+pub(crate) fn stream_matches(s: &Stream, resolution: usize, picture: usize) -> bool {
+    let text = [&s.name, &s.title, &s.description, &s.hints.filename].into_iter().flatten().map(|t| t.to_lowercase()).collect::<Vec<_>>().join(" ");
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric() && c != '+').filter(|w| !w.is_empty()).collect();
+    let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
+    let pair = |a: &str, b: &str| words.windows(2).any(|w| w[0] == a && w[1] == b);
+    let resolution_ok = match resolution {
+        1 => has(&["2160p", "4k", "uhd"]),
+        2 => has(&["1080p"]),
+        3 => has(&["720p"]),
+        4 => has(&["480p"]),
+        _ => true,
+    };
+    let picture_ok = match picture {
+        1 => words.iter().any(|w| w.starts_with("hdr")),
+        2 => has(&["hdr10+", "hdr10plus"]) || pair("hdr10", "plus"),
+        3 => has(&["dv", "dovi", "dolbyvision"]) || pair("dolby", "vision"),
+        _ => true,
+    };
+    resolution_ok && picture_ok
+}
